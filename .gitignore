@@ -49,3 +49,7 @@ local.properties
 /metadata.json
 /docs/
 
+
+# Playwright (e2e)
+test-results/
+playwright-report/
