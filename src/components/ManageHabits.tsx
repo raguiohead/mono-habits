@@ -196,9 +196,10 @@ export const ManageHabits: React.FC<ManageHabitsProps> = ({
           {filteredHabits.map((habit) => (
             <div
               key={habit.id}
-              className="flex items-center justify-between p-3.5 sm:p-4 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:border-zinc-300 dark:hover:border-zinc-700 transition-colors shadow-xs gap-3"
+              data-testid="manage-habit-card"
+              className="flex flex-col sm:flex-row sm:items-center sm:justify-between p-3.5 sm:p-4 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:border-zinc-300 dark:hover:border-zinc-700 transition-colors shadow-xs gap-2 sm:gap-3"
             >
-              <div className="flex items-center gap-3.5 min-w-0">
+              <div data-testid="manage-habit-info" className="flex items-center gap-3.5 min-w-0">
                 <div className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 overflow-hidden border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-800/60 text-zinc-700 dark:text-zinc-300">
                   {habit.cover ? (
                     <HabitCover cover={habit.cover} aspectRatio={1} scale={0.4} className="w-full h-full" />
@@ -231,8 +232,8 @@ export const ManageHabits: React.FC<ManageHabitsProps> = ({
                 </div>
               </div>
 
-              {/* Ações */}
-              <div className="flex items-center gap-1 shrink-0">
+              {/* Ações: no celular ficam numa linha própria para não espremer o nome */}
+              <div className="flex items-center justify-end gap-1 shrink-0">
                 <button
                   type="button"
                   onClick={() => toggleHideTitle(habit)}
