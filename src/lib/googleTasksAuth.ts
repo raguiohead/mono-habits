@@ -47,6 +47,24 @@ function getErrorString(error: unknown): string {
 }
 
 /**
+ * Extrai o status HTTP do erro: campos numéricos (`status`, `code`, `response.status`) ou o padrão
+ * que o app grava na mensagem — "(403)" ou `"code": 403`. Não casa números soltos (IDs, datas).
+ */
+export function httpStatusOf(error: unknown): number | null {
+  if (!error) return null;
+  const isHttp = (n: unknown): n is number => typeof n === 'number' && n >= 100 && n <= 599;
+  const e = error as { status?: unknown; code?: unknown; response?: { status?: unknown } };
+  if (typeof error === 'object') {
+    if (isHttp(e.status)) return e.status;
+    if (isHttp(e.code)) return e.code;
+    if (isHttp(e.response?.status)) return e.response.status;
+  }
+  const text = typeof error === 'string' ? error : error instanceof Error ? error.message : getErrorString(error);
+  const m = text.match(/\(([1-5]\d\d)\)/) ?? text.match(/"code"\s*:\s*([1-5]\d\d)\b/);
+  return m ? Number(m[1]) : null;
+}
+
+/**
  * Detecta se o erro indica necessidade de consentimento / autorização interativa.
  */
 export function isConsentRequiredError(error: unknown): boolean {
@@ -67,9 +85,11 @@ export function classifyGoogleTasksError(error: unknown): GoogleTasksErrorKind {
 
   const text = getErrorString(error);
 
+  const status = httpStatusOf(error);
+
   // 403 / API desativada
   if (
-    /403/i.test(text) ||
+    status === 403 ||
     /service_disabled/i.test(text) ||
     /has not been used in project/i.test(text) ||
     /is disabled/i.test(text) ||
@@ -98,7 +118,7 @@ export function classifyGoogleTasksError(error: unknown): GoogleTasksErrorKind {
   }
 
   // 401 / Sessão expirada
-  if (/401|expirad[ao]|invalid_grant/i.test(text)) {
+  if (status === 401 || /expirad[ao]|invalid_grant/i.test(text)) {
     return 'session_expired';
   }
 

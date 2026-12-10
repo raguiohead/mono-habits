@@ -164,6 +164,21 @@ describe('classifyGoogleTasksError e formatGoogleTasksError', () => {
     expect(formatGoogleTasksError(err)).toBe('Sessão do Google Tasks expirada. Reconecte sua conta.');
   });
 
+  it('não confunde IDs ou números contendo 403/401 com status HTTP', () => {
+    const e1 = new Error('Erro na API do Google Tasks (500): tarefa abc403xyz não encontrada');
+    expect(classifyGoogleTasksError(e1)).toBe('generic');
+    const e2 = new Error('Erro na API do Google Tasks (500): lista MTQwMzQwMQ-401 inválida');
+    expect(classifyGoogleTasksError(e2)).toBe('generic');
+    const e3 = new Error('Erro na API do Google Tasks (404): id 14031 não existe');
+    expect(classifyGoogleTasksError(e3)).toBe('generic');
+  });
+
+  it('classifica por status numérico ou code estruturado do erro', () => {
+    expect(classifyGoogleTasksError({ status: 403 })).toBe('api_disabled');
+    expect(classifyGoogleTasksError({ code: 401 })).toBe('session_expired');
+    expect(classifyGoogleTasksError({ response: { status: 401 } })).toBe('session_expired');
+  });
+
   it('retorna mensagem genérica para erros inesperados sem vazar JSON cru', () => {
     const err = new Error('Erro na API do Google Tasks (500): {"internalError": true, "trace": "..."}');
     expect(classifyGoogleTasksError(err)).toBe('generic');

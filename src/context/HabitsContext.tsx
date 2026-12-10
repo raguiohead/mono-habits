@@ -12,6 +12,7 @@ import { applyWeeklyTargetChange } from '@/lib/weekly';
 import { addSlip, canSlipOn, normalizeKind, removeSlip } from '@/lib/avoid';
 import { addDismissal, getGoalLock, normalizePomoGoal, shouldAutoComplete } from '@/lib/pomoGoals';
 import { toDateKey, addDays } from '@/lib/dateUtils';
+import { newHabitId } from '@/lib/ids';
 import {
   DEFAULT_HABITS,
   loadLocalHabits,
@@ -655,7 +656,7 @@ export const HabitsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Salvar Hábito (Criação ou Edição)
   const saveHabit = async (habitData: Omit<Habit, 'id' | 'createdAt'> & { id?: string; createdAt?: number }) => {
-    const id = habitData.id || `habit-${Date.now()}`;
+    const id = habitData.id || newHabitId();
     let quotaFailed = false;
     const newHabit: Habit = {
       id,
