@@ -9,7 +9,7 @@ const pkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, 'package.json'), 
 
 export default defineConfig({
   test: {
-    exclude: ['**/node_modules/**', '**/dist/**', 'tests/rules/**'],
+    exclude: ['**/node_modules/**', '**/dist/**', 'tests/rules/**', 'e2e/**'],
   },
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),

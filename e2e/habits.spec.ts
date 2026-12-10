@@ -1,0 +1,95 @@
+import { test, expect } from '@playwright/test';
+import { collectConsoleProblems, openWithExamples, progressText } from './helpers';
+
+test.describe('Foco diário', () => {
+  test('carrega sem erros de console e mostra o estado vazio', async ({ page }) => {
+    const problems = collectConsoleProblems(page);
+    await page.goto('/');
+    await expect(page).toHaveTitle(/MONO \/\/ HABITS/);
+    await page.getByText('Aceitar e começar').click();
+    await expect(page.getByText('Nenhum hábito cadastrado')).toBeVisible();
+    expect(problems).toEqual([]);
+  });
+
+  test('marca e desmarca um hábito, atualizando o progresso', async ({ page }) => {
+    await openWithExamples(page);
+    await expect(progressText(page)).toContainText('0 de 4');
+
+    await page.getByRole('button', { name: /^Marcar / }).first().click();
+    await expect(progressText(page)).toContainText('1 de 4 hábitos concluídos, 25% do dia');
+
+    await page.getByRole('button', { name: /^Desmarcar / }).first().click();
+    await expect(progressText(page)).toContainText('0 de 4 hábitos concluídos, 0% do dia');
+  });
+
+  test('cria um hábito pelo modal e ele persiste após recarregar', async ({ page }) => {
+    await openWithExamples(page);
+    await page.getByRole('button', { name: 'Criar novo hábito' }).click();
+    await page.locator('#habit-title').fill('Beber água');
+    await page.getByRole('button', { name: 'Criar Hábito' }).click();
+    await expect(page.getByText('HÁBITOS DO DIA (5)')).toBeVisible();
+
+    await page.reload();
+    await expect(page.getByText('HÁBITOS DO DIA (5)')).toBeVisible();
+  });
+
+  test('o título do hábito é tratado como texto (sem XSS)', async ({ page }) => {
+    await openWithExamples(page);
+    await page.getByRole('button', { name: 'Criar novo hábito' }).click();
+    await page.locator('#habit-title').fill('<img src=x onerror="window.__xss=1">');
+    await page.getByRole('button', { name: 'Criar Hábito' }).click();
+    await expect(page.getByText('HÁBITOS DO DIA (5)')).toBeVisible();
+    expect(await page.evaluate(() => (window as unknown as { __xss?: number }).__xss)).toBeUndefined();
+  });
+});
+
+test.describe('Navegação e preferências', () => {
+  test('percorre as abas Grafo, Pomo e Hábitos sem erros', async ({ page }) => {
+    const problems = collectConsoleProblems(page);
+    await openWithExamples(page);
+    const nav = (name: string) => page.getByRole('button', { name, exact: true }).last();
+
+    await nav('Grafo').click();
+    await nav('Pomo').click();
+    await expect(page.getByRole('button', { name: /Iniciar/ })).toBeVisible();
+    await nav('Hábitos').click();
+    await nav('Foco').click();
+    await expect(page.getByText('HÁBITOS DO DIA (4)')).toBeVisible();
+    expect(problems).toEqual([]);
+  });
+
+  test('o Pomo inicia e o cronômetro corre', async ({ page }) => {
+    await openWithExamples(page);
+    await page.getByRole('button', { name: 'Pomo', exact: true }).last().click();
+    await expect(page.getByText('25:00')).toBeVisible();
+    await page.getByRole('button', { name: /Iniciar/ }).click();
+    await expect(page.getByText(/^24:5\d$/)).toBeVisible({ timeout: 5000 });
+  });
+
+  test('o modo discreto oculta os títulos e a alternância rápida vale só até recarregar', async ({ page }) => {
+    await openWithExamples(page);
+    const before = await page.locator('main, body').first().innerText();
+
+    await page.getByRole('button', { name: 'Ativar modo discreto' }).click();
+    await expect(page.getByRole('button', { name: 'Desativar modo discreto' })).toBeVisible();
+    const during = await page.locator('main, body').first().innerText();
+    expect(during).not.toEqual(before);
+
+    // Alternância rápida (botão de olho): vale até recarregar (SettingsContext)
+    await page.reload();
+    await expect(page.getByRole('button', { name: 'Ativar modo discreto' })).toBeVisible();
+  });
+});
+
+test.describe('PWA', () => {
+  test('abre offline depois que o service worker é instalado', async ({ page, context }) => {
+    await page.goto('/');
+    await page.waitForFunction(async () => Boolean((await navigator.serviceWorker.getRegistration())?.active));
+    await page.reload(); // passa a ser controlada pelo service worker
+    await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
+
+    await context.setOffline(true);
+    await page.reload();
+    await expect(page).toHaveTitle(/MONO \/\/ HABITS/);
+  });
+});
