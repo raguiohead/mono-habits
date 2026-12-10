@@ -102,6 +102,13 @@ const MainContent: React.FC = () => {
         )}
       </div>
 
+      {/* Faixa da barra de status: no Android 15+ ela é transparente e o conteúdo rolado passaria por baixo */}
+      <div
+        aria-hidden="true"
+        data-testid="status-bar-scrim"
+        className="fixed top-0 inset-x-0 z-30 h-[env(safe-area-inset-top,0px)] bg-[#FAFAFA] dark:bg-[#09090B]"
+      />
+
       {/* Navegação Inferior (Mobile Thumb Zone) */}
       <BottomNav onOpenCreateModal={handleOpenCreateModal} />
 

@@ -84,7 +84,8 @@ html.high-contrast.dark {
   --hc-fg: #ffffff;
   --hc-bg: #000000;
 }
-html.high-contrast body {
+html.high-contrast body,
+html.high-contrast [data-testid='status-bar-scrim'] {
   background-color: var(--hc-bg);
   color: var(--hc-fg);
 }
