@@ -38,6 +38,7 @@ const LOCK_STORAGE_KEY = 'mono_habits_lock_v1';
 const LAST_SYNCED_UID_KEY = 'mono_habits_last_uid_v1';
 const TASKS_STORAGE_KEY = 'mono_habits_tasks_v1';
 const CALENDAR_STORAGE_KEY = 'mono_habits_calendar_v1';
+const REPLAN_DISMISSED_KEY = 'mono_habits_replan_dismissed_v1';
 
 export const DEFAULT_HABITS: Habit[] = [
   {
@@ -600,7 +601,8 @@ export function clearLocalAccountData(): void {
       DAY_COMPLETE_KEY,
       MILESTONES_SEEN_KEY,
       MONOLITH_SEEN_KEY,
-      GOAL_DISMISSED_KEY
+      GOAL_DISMISSED_KEY,
+      REPLAN_DISMISSED_KEY
     ].forEach((k) => localStorage.removeItem(k));
   } catch (error) {
     console.warn('Falha ao limpar dados da conta anterior', error);
@@ -678,6 +680,7 @@ export function clearLocalUserData(): void {
       MILESTONES_SEEN_KEY,
       MONOLITH_SEEN_KEY,
       GOAL_DISMISSED_KEY,
+      REPLAN_DISMISSED_KEY,
       LAST_SYNCED_UID_KEY
     ].forEach((k) => localStorage.removeItem(k));
   } catch (error) {
@@ -822,5 +825,29 @@ export function clearCalendarState(): void {
     localStorage.removeItem(CALENDAR_STORAGE_KEY);
   } catch {
     /* ignora falha de storage */
+  }
+}
+
+// ---------- Replanejar o dia ----------
+
+/** Última data (YYYY-MM-DD) em que o aviso de replanejamento foi dispensado */
+export function getReplanDismissedDate(): string | null {
+  try {
+    const val = localStorage.getItem(REPLAN_DISMISSED_KEY);
+    return val && /^\d{4}-\d{2}-\d{2}$/.test(val) ? val : null;
+  } catch {
+    return null;
+  }
+}
+
+export function setReplanDismissedDate(dateKey: string | null): void {
+  try {
+    if (dateKey && /^\d{4}-\d{2}-\d{2}$/.test(dateKey)) {
+      localStorage.setItem(REPLAN_DISMISSED_KEY, dateKey);
+    } else {
+      localStorage.removeItem(REPLAN_DISMISSED_KEY);
+    }
+  } catch {
+    /* sem armazenamento */
   }
 }
