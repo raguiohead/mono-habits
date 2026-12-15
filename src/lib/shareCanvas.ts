@@ -1,7 +1,107 @@
-import { CARD_H, CARD_W, PALETTES, formatInt, formatPercent, layoutGrid, type ShareCardSpec } from './shareImage';
+import {
+  CARD_H,
+  CARD_W,
+  PALETTES,
+  formatInt,
+  formatPercent,
+  layoutGrid,
+  type ShareCardSpec,
+  type ShareMonolithSpec,
+  type ShareTheme
+} from './shareImage';
+import { buildMonolithGeometry, clampMonolithLevel, CLARITY_OPACITY } from './monolith';
 
 const MONO = '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
 const PAD = 90;
+
+const MONOLITH_TONES: Record<
+  ShareTheme,
+  { layers: [string, string, string, string, string, string]; ghost: string; base: string }
+> = {
+  dark: {
+    layers: ['#3f3f46', '#52525b', '#71717a', '#a1a1aa', '#d4d4d8', '#fafafa'],
+    ghost: '#27272a',
+    base: '#71717a'
+  },
+  light: {
+    layers: ['#a1a1aa', '#71717a', '#52525b', '#3f3f46', '#27272a', '#09090b'],
+    ghost: '#d4d4d8',
+    base: '#71717a'
+  }
+};
+
+function drawRoundedRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number
+): void {
+  ctx.beginPath();
+  if (typeof ctx.roundRect === 'function') ctx.roundRect(x, y, w, h, r);
+  else ctx.rect(x, y, w, h);
+}
+
+/** Desenha o Monólito monocromático no cartão compartilhável, reutilizando a geometria pura */
+function drawMonolithOnCanvas(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  size: number,
+  monolith: ShareMonolithSpec,
+  theme: ShareTheme
+): void {
+  const safeLevel = clampMonolithLevel(monolith.level);
+  const geom = buildMonolithGeometry(safeLevel);
+  const scale = size / geom.viewBox;
+  const tones = MONOLITH_TONES[theme];
+
+  // Plinto
+  ctx.fillStyle = tones.base;
+  drawRoundedRect(
+    ctx,
+    x + geom.plinth.x * scale,
+    y + geom.plinth.y * scale,
+    geom.plinth.width * scale,
+    geom.plinth.height * scale,
+    geom.plinth.rx * scale
+  );
+  ctx.fill();
+
+  // Contornos das camadas futuras
+  ctx.strokeStyle = tones.ghost;
+  ctx.lineWidth = Math.max(1.5, 1.5 * scale);
+  for (const layer of geom.layers) {
+    if (layer.filled) continue;
+    drawRoundedRect(
+      ctx,
+      x + layer.x * scale,
+      y + layer.y * scale,
+      layer.width * scale,
+      layer.height * scale,
+      layer.rx * scale
+    );
+    ctx.stroke();
+  }
+
+  // Camadas construídas com opacidade da nitidez semanal
+  ctx.globalAlpha = CLARITY_OPACITY[monolith.clarity];
+  for (const layer of geom.layers) {
+    if (!layer.filled || layer.toneIndex === null) continue;
+    ctx.fillStyle = tones.layers[layer.toneIndex];
+    drawRoundedRect(
+      ctx,
+      x + layer.x * scale,
+      y + layer.y * scale,
+      layer.width * scale,
+      layer.height * scale,
+      layer.rx * scale
+    );
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
 
 /** Desenha um cartão 1080x1350 monocromático. Nunca recebe nem desenha títulos, notas ou dados de conta. */
 export async function renderShareCard(canvas: HTMLCanvasElement, spec: ShareCardSpec): Promise<void> {
@@ -39,6 +139,13 @@ export async function renderShareCard(canvas: HTMLCanvasElement, spec: ShareCard
     text(formatPercent(spec.rate), PAD, 470, 260, 700, p.fg);
     text('taxa de conclusão', PAD, 530, 38, 400, p.muted);
 
+    if (spec.monolith) {
+      const mSize = 200;
+      const mx = CARD_W - PAD - mSize;
+      drawMonolithOnCanvas(ctx, mx, 270, mSize, spec.monolith, spec.theme);
+      text(`monólito · nv. ${clampMonolithLevel(spec.monolith.level)}`, mx + mSize / 2, 515, 24, 400, p.muted, 'center');
+    }
+
     const layout = layoutGrid(spec.days, { x: PAD, y: 590, w: CARD_W - PAD * 2, h: 560 }, { maxCell: 110 });
     for (const c of layout.cells) {
       ctx.fillStyle = p.levels[c.level];
@@ -65,6 +172,12 @@ export async function renderShareCard(canvas: HTMLCanvasElement, spec: ShareCard
     if (spec.habitCount !== undefined) {
       text(`${formatInt(spec.habitCount)} ${spec.habitCount === 1 ? 'hábito' : 'hábitos'}`, PAD, 1285, 34, 400, p.muted);
     }
+    if (spec.monolith) {
+      const mSize = 180;
+      const mx = CARD_W - PAD - mSize;
+      drawMonolithOnCanvas(ctx, mx, 1060, mSize, spec.monolith, spec.theme);
+      text(`monólito · nv. ${clampMonolithLevel(spec.monolith.level)}`, mx + mSize / 2, 1280, 24, 400, p.muted, 'center');
+    }
   }
 
   if (spec.kind === 'weekday') {
@@ -83,6 +196,12 @@ export async function renderShareCard(canvas: HTMLCanvasElement, spec: ShareCard
     }
     if (spec.habitCount !== undefined) {
       text(`${formatInt(spec.habitCount)} ${spec.habitCount === 1 ? 'hábito' : 'hábitos'}`, PAD, 1285, 34, 400, p.muted);
+    }
+    if (spec.monolith) {
+      const mSize = 180;
+      const mx = CARD_W - PAD - mSize;
+      drawMonolithOnCanvas(ctx, mx, 1060, mSize, spec.monolith, spec.theme);
+      text(`monólito · nv. ${clampMonolithLevel(spec.monolith.level)}`, mx + mSize / 2, 1280, 24, 400, p.muted, 'center');
     }
   }
 }

@@ -7,6 +7,14 @@ export interface WeeklyTargetEntry {
 /** Meta diária de foco com o Pomo: N sessões concluídas ou X minutos focados */
 export type PomoGoal = { type: 'sessions'; target: number } | { type: 'minutes'; target: number };
 
+/** Meta diária de quantidade ou tempo: ex. 8 copos ou 30 min */
+export type HabitAmountGoal = {
+  type: 'count' | 'minutes';
+  target: number; // 1..1000
+  unit?: string; // até 12 caracteres (usado em 'count')
+  step?: number; // 1..100 (padrão: 1 para count, 5 para minutes)
+};
+
 /** Período do dia em que o hábito costuma acontecer ('any' = sem horário definido) */
 export type HabitPeriod = 'morning' | 'afternoon' | 'evening' | 'any';
 
@@ -23,8 +31,10 @@ export interface Habit {
   cover?: HabitCover; // capa opcional; ausente = sem capa
   featured?: boolean; // destaque no layout bento do Foco (no máximo 2 hábitos)
   period?: HabitPeriod; // ausente em dados antigos = 'any'
+  reminderTime?: string; // horário opcional do lembrete ('HH:MM', 24h); ausente = sem lembrete
   kind?: HabitKind; // ausente em dados antigos = 'build'
   pomoGoal?: PomoGoal; // meta diária com o Pomo (ausente = sem meta)
+  amountGoal?: HabitAmountGoal; // meta diária de quantidade ou tempo (mutuamente exclusivo com pomoGoal e kind: 'avoid')
   // Meta semanal ("X vezes por semana") em vez de dias fixos; `frequency` é ignorada enquanto ativa
   weeklyTarget?: number; // 1-7: meta mais recente
   weeklyTargetFrom?: string; // segunda-feira ('YYYY-MM-DD') a partir da qual `weeklyTarget` vale
@@ -35,6 +45,9 @@ export interface Habit {
 }
 
 export type LogsMap = Record<string, string[]>; // { 'YYYY-MM-DD': ['habit-1', 'habit-2'] }
+
+/** Progresso numérico diário para hábitos com meta de quantidade ou tempo */
+export type ProgressMap = Record<string, Record<string, number>>; // { 'YYYY-MM-DD': { 'habit-1': 3 } }
 
 /** Escorregões: hábitos a evitar em que o usuário escorregou em cada dia (o dia vira falha) */
 export type SlipsMap = Record<string, string[]>; // { 'YYYY-MM-DD': ['habit-1'] }

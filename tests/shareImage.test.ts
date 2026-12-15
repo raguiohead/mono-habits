@@ -111,6 +111,8 @@ describe('estatísticas do Wrapped', () => {
     expect(without.every((c) => !('habitCount' in c))).toBe(true);
     const withCount = buildWrappedCards('dark', '2025', days, 80, stats, 4);
     expect(withCount.every((c) => 'habitCount' in c && c.habitCount === 4)).toBe(true);
+    const withMonolith = buildWrappedCards('dark', '2025', days, 80, stats, undefined, { level: 6, clarity: 3 });
+    expect(withMonolith.every((c) => c.monolith?.level === 6 && c.monolith?.clarity === 3)).toBe(true);
   });
   it('os cartões nunca carregam títulos de hábitos (só campos numéricos e rótulos fixos)', () => {
     const days = run(10, () => [1, 1]);
