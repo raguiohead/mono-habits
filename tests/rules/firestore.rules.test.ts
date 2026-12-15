@@ -878,4 +878,76 @@ describe('A2 — Regras de Segurança do Firestore (firestore.rules)', () => {
     await assertFails(deleteDoc(otherPrefRef));
     await assertFails(deleteDoc(unauthPrefRef));
   });
+
+  it('valida dueDate e dueTime opcionais nas tarefas (aceita válidos e rejeita formatos inválidos ou dueTime sem dueDate)', async () => {
+    const db = testEnv.authenticatedContext(OWNER_UID).firestore();
+    const baseTask = {
+      id: 'task-due-valid',
+      title: 'Estudar Tera',
+      estimatedPomos: 2,
+      done: false,
+      createdAt: 1760000000000,
+      updatedAt: 1760000000000,
+      order: 0
+    };
+
+    // Válidos: só dueDate, e dueDate + dueTime
+    await assertSucceeds(
+      setDoc(doc(db, subDocPath(OWNER_UID, 'tasks', 'task-due-date-only')), {
+        ...baseTask,
+        id: 'task-due-date-only',
+        dueDate: '2026-12-15'
+      })
+    );
+    await assertSucceeds(
+      setDoc(doc(db, subDocPath(OWNER_UID, 'tasks', 'task-due-valid')), {
+        ...baseTask,
+        dueDate: '2026-12-15',
+        dueTime: '19:00'
+      })
+    );
+
+    // Inválidos: dueDate malformado
+    await assertFails(
+      setDoc(doc(db, subDocPath(OWNER_UID, 'tasks', 'task-bad-date')), {
+        ...baseTask,
+        id: 'task-bad-date',
+        dueDate: '15/12/2026'
+      })
+    );
+    await assertFails(
+      setDoc(doc(db, subDocPath(OWNER_UID, 'tasks', 'task-bad-date-2')), {
+        ...baseTask,
+        id: 'task-bad-date-2',
+        dueDate: '2026-12-5'
+      })
+    );
+
+    // Inválidos: dueTime malformado
+    await assertFails(
+      setDoc(doc(db, subDocPath(OWNER_UID, 'tasks', 'task-bad-time')), {
+        ...baseTask,
+        id: 'task-bad-time',
+        dueDate: '2026-12-15',
+        dueTime: '25:00'
+      })
+    );
+    await assertFails(
+      setDoc(doc(db, subDocPath(OWNER_UID, 'tasks', 'task-bad-time-2')), {
+        ...baseTask,
+        id: 'task-bad-time-2',
+        dueDate: '2026-12-15',
+        dueTime: '9:00'
+      })
+    );
+
+    // Inválido: dueTime sem dueDate
+    await assertFails(
+      setDoc(doc(db, subDocPath(OWNER_UID, 'tasks', 'task-time-no-date')), {
+        ...baseTask,
+        id: 'task-time-no-date',
+        dueTime: '19:00'
+      })
+    );
+  });
 });

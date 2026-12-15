@@ -1,8 +1,11 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import {
   createPomoTask,
+  formatTaskDue,
   getLinkableTasks,
+  isTaskOverdue,
   normalizeTask,
+  sortActiveTasks,
   toFirestoreTask,
   taskProgress,
   MIN_TASK_POMOS,
@@ -118,6 +121,34 @@ describe('Tarefas do Pomo (tasks.ts e storage)', () => {
       });
       expect(task?.google).toBeUndefined();
     });
+
+    it('normaliza dueDate e dueTime válidos e descarta dueTime sem dueDate ou formatos inválidos', () => {
+      const valid = normalizeTask({
+        id: 'task-due-1',
+        title: 'Estudar Tera',
+        dueDate: '2026-12-15',
+        dueTime: '19:00'
+      });
+      expect(valid?.dueDate).toBe('2026-12-15');
+      expect(valid?.dueTime).toBe('19:00');
+
+      const timeWithoutDate = normalizeTask({
+        id: 'task-due-2',
+        title: 'Só hora',
+        dueTime: '19:00'
+      });
+      expect(timeWithoutDate?.dueDate).toBeUndefined();
+      expect(timeWithoutDate?.dueTime).toBeUndefined();
+
+      const invalidDate = normalizeTask({
+        id: 'task-due-3',
+        title: 'Data inválida',
+        dueDate: '2026-02-31',
+        dueTime: '25:99'
+      });
+      expect(invalidDate?.dueDate).toBeUndefined();
+      expect(invalidDate?.dueTime).toBeUndefined();
+    });
   });
 
   describe('createPomoTask', () => {
@@ -137,9 +168,71 @@ describe('Tarefas do Pomo (tasks.ts e storage)', () => {
       expect(task.updatedAt).toBe(task.createdAt);
     });
 
+    it('aceita dueDate e dueTime opcionais e omite dueTime sem dueDate', () => {
+      const withBoth = createPomoTask({
+        title: 'Estudar Tera',
+        dueDate: '2026-12-15',
+        dueTime: '19:00'
+      });
+      expect(withBoth.dueDate).toBe('2026-12-15');
+      expect(withBoth.dueTime).toBe('19:00');
+
+      const onlyTime = createPomoTask({
+        title: 'Sem data',
+        dueTime: '09:30'
+      });
+      expect(onlyTime.dueDate).toBeUndefined();
+      expect(onlyTime.dueTime).toBeUndefined();
+      expect('dueDate' in onlyTime).toBe(false);
+      expect('dueTime' in onlyTime).toBe(false);
+    });
+
     it('usa estimativa padrão quando omitida', () => {
       const task = createPomoTask({ title: 'Ler artigo' });
       expect(task.estimatedPomos).toBe(DEFAULT_TASK_POMOS);
+    });
+  });
+
+  describe('ordenação, atraso e formatação de prazo (sortActiveTasks, isTaskOverdue, formatTaskDue)', () => {
+    it('ordena atrasadas e de hoje primeiro, depois por data/hora e depois ordem manual', () => {
+      const tasks: PomoTask[] = [
+        { id: 'manual-1', title: 'Sem data B', estimatedPomos: 1, done: false, createdAt: 1, updatedAt: 1, order: 1 },
+        { id: 'manual-0', title: 'Sem data A', estimatedPomos: 1, done: false, createdAt: 1, updatedAt: 1, order: 0 },
+        { id: 'future', title: 'Futura', dueDate: '2026-12-20', estimatedPomos: 1, done: false, createdAt: 1, updatedAt: 1, order: 5 },
+        { id: 'today-notime', title: 'Hoje sem hora', dueDate: '2026-12-14', estimatedPomos: 1, done: false, createdAt: 1, updatedAt: 1, order: 4 },
+        { id: 'today-19', title: 'Hoje 19h', dueDate: '2026-12-14', dueTime: '19:00', estimatedPomos: 1, done: false, createdAt: 1, updatedAt: 1, order: 3 },
+        { id: 'today-09', title: 'Hoje 9h', dueDate: '2026-12-14', dueTime: '09:00', estimatedPomos: 1, done: false, createdAt: 1, updatedAt: 1, order: 2 },
+        { id: 'overdue', title: 'Atrasada', dueDate: '2026-12-12', estimatedPomos: 1, done: false, createdAt: 1, updatedAt: 1, order: 9 }
+      ];
+
+      expect(sortActiveTasks(tasks).map((t) => t.id)).toEqual([
+        'overdue',
+        'today-09',
+        'today-19',
+        'today-notime',
+        'future',
+        'manual-0',
+        'manual-1'
+      ]);
+    });
+
+    it('detecta tarefas atrasadas por dia anterior ou horário já passado hoje', () => {
+      const now = new Date(2026, 11, 14, 14, 30); // 14/12/2026 14:30
+      expect(isTaskOverdue({ done: false, dueDate: '2026-12-13' }, now)).toBe(true);
+      expect(isTaskOverdue({ done: false, dueDate: '2026-12-14', dueTime: '09:00' }, now)).toBe(true);
+      expect(isTaskOverdue({ done: false, dueDate: '2026-12-14', dueTime: '19:00' }, now)).toBe(false);
+      expect(isTaskOverdue({ done: false, dueDate: '2026-12-14' }, now)).toBe(false);
+      expect(isTaskOverdue({ done: true, dueDate: '2026-12-13' }, now)).toBe(false);
+      expect(isTaskOverdue({ done: false }, now)).toBe(false);
+    });
+
+    it('formata data e hora em caixa alta no padrão do TaskRow', () => {
+      const now = new Date(2026, 11, 14, 10, 0); // Seg 14/12/2026
+      expect(formatTaskDue('2026-12-14', '19:00', now)).toBe('HOJE · 19:00');
+      expect(formatTaskDue('2026-12-15', '19:00', now)).toBe('AMANHÃ · 19:00');
+      expect(formatTaskDue('2026-12-13', undefined, now)).toBe('ONTEM');
+      expect(formatTaskDue('2026-12-18', undefined, now)).toBe('SEX 18/12');
+      expect(formatTaskDue('2027-01-05', '08:30', now)).toBe('TER 05/01/2027 · 08:30');
     });
   });
 
