@@ -23,6 +23,7 @@ export interface Habit {
   cover?: HabitCover; // capa opcional; ausente = sem capa
   featured?: boolean; // destaque no layout bento do Foco (no máximo 2 hábitos)
   period?: HabitPeriod; // ausente em dados antigos = 'any'
+  reminderTime?: string; // horário opcional do lembrete ('HH:MM', 24h); ausente = sem lembrete
   kind?: HabitKind; // ausente em dados antigos = 'build'
   pomoGoal?: PomoGoal; // meta diária com o Pomo (ausente = sem meta)
   // Meta semanal ("X vezes por semana") em vez de dias fixos; `frequency` é ignorada enquanto ativa
