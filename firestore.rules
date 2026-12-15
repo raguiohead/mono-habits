@@ -68,10 +68,9 @@ rules_version = '2';
 //    - deleted: bool (opcional)
 //    - google: map (opcional, { listId: 1..100, taskId: 1..100, updated: 1..50 })
 //
-// 6. Subcoleção: prefs/{prefId} (atualmente apenas 'googleTasks')
-//    - listId: string (obrigatório, 1..100)
-//    - listTitle: string (obrigatório, 1..100)
-//    - updatedAt: number (obrigatório, >= 0)
+// 6. Subcoleção: prefs/{prefId} ('googleTasks' ou 'calendar')
+//    - googleTasks: { listId: 1..100, listTitle: 1..100, updatedAt: >= 0 }
+//    - calendar: { calendarIds: list (<= 20 itens), updatedAt: >= 0 }
 // ===============================================================
 
 service cloud.firestore {
@@ -344,6 +343,16 @@ service cloud.firestore {
         data.updatedAt >= 0;
     }
 
+    function isValidCalendarPref(prefId, data) {
+      return prefId == 'calendar' &&
+        data.keys().hasOnly(['calendarIds', 'updatedAt']) &&
+        data.keys().hasAll(['calendarIds', 'updatedAt']) &&
+        data.calendarIds is list &&
+        data.calendarIds.size() <= 20 &&
+        data.updatedAt is number &&
+        data.updatedAt >= 0;
+    }
+
     match /artifacts/mono-habit-tracker/users/{userId} {
       allow read, delete: if isOwner(userId);
       allow create, update: if false;
@@ -391,7 +400,10 @@ service cloud.firestore {
 
       match /prefs/{prefId} {
         allow read, delete: if isOwner(userId);
-        allow create, update: if isOwner(userId) && isValidGoogleTasksPref(prefId, request.resource.data);
+        allow create, update: if isOwner(userId) && (
+          isValidGoogleTasksPref(prefId, request.resource.data) ||
+          isValidCalendarPref(prefId, request.resource.data)
+        );
       }
     }
 

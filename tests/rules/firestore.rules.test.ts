@@ -1104,4 +1104,60 @@ describe('A2 — Regras de Segurança do Firestore (firestore.rules)', () => {
       })
     );
   });
+
+  it('valida prefs/calendar (aceita até 20 calendarIds + updatedAt; recusa >20, campo extra, tipo errado e acesso de terceiros)', async () => {
+    const ownerDb = testEnv.authenticatedContext(OWNER_UID).firestore();
+    const otherDb = testEnv.authenticatedContext(OTHER_UID).firestore();
+    const unauthDb = testEnv.unauthenticatedContext().firestore();
+
+    const calRef = doc(ownerDb, subDocPath(OWNER_UID, 'prefs', 'calendar'));
+    const validData = {
+      calendarIds: ['primary', 'work@group.calendar.google.com'],
+      updatedAt: 1760000000000
+    };
+
+    // 1. Dono cria, lê, atualiza (inclusive lista vazia ou com 20 agendas) e exclui
+    await assertSucceeds(setDoc(calRef, validData));
+    await assertSucceeds(getDoc(calRef));
+    await assertSucceeds(
+      updateDoc(calRef, {
+        calendarIds: Array.from({ length: 20 }, (_, i) => `cal-${i}`),
+        updatedAt: 1760000001000
+      })
+    );
+    await assertSucceeds(setDoc(calRef, { calendarIds: [], updatedAt: 1760000002000 }));
+
+    // 2. Terceiros e não autenticados não podem ler, escrever nem apagar
+    const otherRef = doc(otherDb, subDocPath(OWNER_UID, 'prefs', 'calendar'));
+    const unauthRef = doc(unauthDb, subDocPath(OWNER_UID, 'prefs', 'calendar'));
+    await assertFails(getDoc(otherRef));
+    await assertFails(getDoc(unauthRef));
+    await assertFails(setDoc(otherRef, validData));
+    await assertFails(deleteDoc(otherRef));
+    await assertFails(deleteDoc(unauthRef));
+
+    await assertSucceeds(deleteDoc(calRef));
+
+    // 3. Mais de 20 agendas -> falha
+    await assertFails(
+      setDoc(calRef, {
+        calendarIds: Array.from({ length: 21 }, (_, i) => `cal-${i}`),
+        updatedAt: 1760000003000
+      })
+    );
+
+    // 4. Campo extra (hasOnly) -> falha
+    await assertFails(
+      setDoc(calRef, {
+        ...validData,
+        accessToken: 'nunca-permitido'
+      })
+    );
+
+    // 5. Campo obrigatório ausente (hasAll) ou tipo inválido -> falha
+    await assertFails(setDoc(calRef, { calendarIds: ['primary'] }));
+    await assertFails(setDoc(calRef, { updatedAt: 1000 }));
+    await assertFails(setDoc(calRef, { calendarIds: 'primary', updatedAt: 1000 }));
+    await assertFails(setDoc(calRef, { calendarIds: ['primary'], updatedAt: -1 }));
+  });
 });
