@@ -7,6 +7,7 @@ import { useSettings } from '@/context/SettingsContext';
 import { GRACE_BLOCK_MESSAGE, addGrace, getGraceBlock, graceRemaining, isGraced, monthKeyOf, removeGrace } from '@/lib/graces';
 import { isDataReady, sortSessions } from '@/lib/pomo';
 import { sanitizeHabitCover, withSanitizedCover } from '@/lib/covers';
+import { normalizeReminderTime, withSanitizedReminderTime } from '@/lib/habitReminders';
 import { normalizePeriod } from '@/lib/periods';
 import { applyWeeklyTargetChange } from '@/lib/weekly';
 import { addSlip, canSlipOn, normalizeKind, removeSlip } from '@/lib/avoid';
@@ -433,7 +434,9 @@ export const HabitsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         if (suppressSyncRef.current) return;
         const remoteHabits: Habit[] = [];
         snapshot.forEach((docSnap) => {
-          remoteHabits.push(withSanitizedCover({ id: docSnap.id, ...(docSnap.data() as Omit<Habit, 'id'>) }));
+          remoteHabits.push(
+            withSanitizedReminderTime(withSanitizedCover({ id: docSnap.id, ...(docSnap.data() as Omit<Habit, 'id'>) }))
+          );
         });
         remoteHabits.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
 
@@ -673,6 +676,10 @@ export const HabitsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       // remover a capa a apaga de fato do Firestore.
       ...(sanitizeHabitCover(habitData.cover) ? { cover: sanitizeHabitCover(habitData.cover) } : {}),
       period: normalizePeriod(habitData.period), // o Firestore não aceita undefined
+      // Lembrete por hábito: só grava quando válido e não for hábito a evitar (sem undefined para o Firestore)
+      ...(normalizeKind(habitData.kind) !== 'avoid' && normalizeReminderTime(habitData.reminderTime)
+        ? { reminderTime: normalizeReminderTime(habitData.reminderTime) }
+        : {}),
       // Só grava quando em destaque (sem undefined para o Firestore)
       ...(habitData.featured ? { featured: true } : {}),
       // Só grava 'avoid' (padrão 'build' fica ausente, como nos dados antigos)

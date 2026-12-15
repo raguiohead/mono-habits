@@ -49,6 +49,7 @@ O **MONO // HABITS** foi desenhado com um princípio radical: **eliminar o ruíd
    - Avisos sonoros/táteis e notificações de conclusão de ciclo.
 4. **Lembretes Locais & Notificações:**
    - Lembretes programados executados diretamente no dispositivo (`@capacitor/local-notifications` no Android ou Notification API no navegador/PWA).
+   - Lembrete individual por hábito em horário próprio (`HH:MM`), com ação "Marcar como feito" (nativo e PWA) e respeito ao Modo Discreto e ao bloqueio por PIN.
    - Notificações discretas: alertam apenas sobre a contagem de hábitos pendentes sem expor nomes sensíveis na tela de bloqueio.
    - Ação "Marcar como feito" diretamente na notificação via Service Worker com fila offline (IndexedDB).
    - Push Notifications opcionais via Firebase Cloud Messaging (FCM) para avisos do app.
