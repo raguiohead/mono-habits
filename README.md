@@ -50,6 +50,7 @@ O **MONO // HABITS** foi desenhado com um princípio radical: **eliminar o ruíd
    - Avisos sonoros/táteis e notificações de conclusão de ciclo.
 4. **Lembretes Locais & Notificações:**
    - Lembretes programados executados diretamente no dispositivo (`@capacitor/local-notifications` no Android ou Notification API no navegador/PWA).
+   - Lembrete individual por hábito em horário próprio (`HH:MM`), com ação "Marcar como feito" (nativo e PWA) e respeito ao Modo Discreto e ao bloqueio por PIN.
    - Notificações discretas: alertam apenas sobre a contagem de hábitos pendentes sem expor nomes sensíveis na tela de bloqueio.
    - Ação "Marcar como feito" diretamente na notificação via Service Worker com fila offline (IndexedDB).
    - Push Notifications opcionais via Firebase Cloud Messaging (FCM) para avisos do app.
@@ -60,6 +61,7 @@ O **MONO // HABITS** foi desenhado com um princípio radical: **eliminar o ruíd
    - Grade de consistência estilo GitHub cobrindo 13 semanas (91 dias).
    - Intensidade tonal monocromática calibrada conforme a taxa de conclusão de cada dia.
    - Métricas de retenção para janelas de 14 e 30 dias e comemoração de marcos (*milestones*) de disciplina.
+   - **Monólito (Recompensa Visual):** peça geométrica monocromática em SVG (Foco, Grafo e Cartão de Compartilhamento) que acumula até 12 camadas conforme o total de check-ins sem nunca regredir e varia sua nitidez conforme a consistência da última semana.
    - Resumo semanal em texto determinístico: análise analítica gerada localmente sem uso de IA externa, sintetizando a taxa de conclusão em relação à semana anterior, identificando o dia mais consistente das últimas 8 semanas e apontando hábitos que demandam atenção, com total compatibilidade com o Modo Discreto.
 7. **Segurança & Bloqueio de Acesso:**
    - Bloqueio por PIN/senha ou autenticação biométrica via WebAuthn, garantindo privacidade com o aparelho desbloqueado.

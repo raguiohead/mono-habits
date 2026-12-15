@@ -1002,4 +1002,34 @@ describe('A2 — Regras de Segurança do Firestore (firestore.rules)', () => {
       })
     );
   });
+
+  it('valida reminderTime em hábitos (aceita HH:MM válido; recusa horário inválido e tipo numérico)', async () => {
+    const db = testEnv.authenticatedContext(OWNER_UID).firestore();
+    const ref = doc(db, subDocPath(OWNER_UID, 'habits', 'habit-reminder-1'));
+
+    await assertSucceeds(
+      setDoc(ref, {
+        ...DEFAULT_HABITS[0],
+        id: 'habit-reminder-1',
+        reminderTime: '18:00'
+      })
+    );
+    await assertSucceeds(updateDoc(ref, { reminderTime: '00:00' }));
+    await assertSucceeds(updateDoc(ref, { reminderTime: '23:59' }));
+
+    await assertFails(
+      setDoc(doc(db, subDocPath(OWNER_UID, 'habits', 'habit-reminder-bad-hour')), {
+        ...DEFAULT_HABITS[0],
+        id: 'habit-reminder-bad-hour',
+        reminderTime: '25:00'
+      })
+    );
+    await assertFails(
+      setDoc(doc(db, subDocPath(OWNER_UID, 'habits', 'habit-reminder-num')), {
+        ...DEFAULT_HABITS[0],
+        id: 'habit-reminder-num',
+        reminderTime: 1800
+      })
+    );
+  });
 });

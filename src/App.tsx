@@ -10,6 +10,7 @@ import { PrivacyPolicy, PRIVACY_UPDATED_AT } from '@/components/PrivacyPolicy';
 import { WelcomeModal } from '@/components/WelcomeModal';
 import { getAcceptedPolicyVersion, setAcceptedPolicyVersion } from '@/lib/storage';
 import { MilestoneWatcher } from '@/components/MilestoneWatcher';
+import { MonolithWatcher } from '@/components/MonolithWatcher';
 import { DayCompleteEffect } from '@/components/DayCompleteEffect';
 import { ReminderScheduler } from '@/components/ReminderScheduler';
 import { PushListener } from '@/components/PushListener';
@@ -133,6 +134,7 @@ const MainContent: React.FC = () => {
       <CompletionQueueSync />
       <DayCompleteEffect />
       <MilestoneWatcher />
+      <MonolithWatcher />
       <UpdateNotice />
       <ListConflictModal />
 

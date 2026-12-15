@@ -1,7 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { Capacitor } from '@capacitor/core';
 import { X, Eye, EyeOff, Minus, Plus, ImagePlus, Trash2, Loader2 } from 'lucide-react';
 import { HabitCover } from './HabitCover';
 import { CoverFramer } from './CoverFramer';
+import { Switch } from './settingsControls';
 import { COVER_PATTERNS, COVER_TONES, DEFAULT_COVER_TONE, isKnownTone, patternLabel } from '@/lib/covers';
 import { CoverImageError, fileToCover } from '@/lib/imageResize';
 import { HABIT_ICONS } from './HabitIcon';
@@ -37,7 +39,10 @@ import { useHabits } from '@/context/HabitsContext';
 import { useDiscreet } from '@/context/SettingsContext';
 import { MAX_FEATURED, canFeature } from '@/lib/bento';
 import { HABIT_DESCRIPTION_MAX, sanitizeHabitDescription } from '@/lib/habitDescription';
+import { defaultReminderTimeForPeriod, normalizeReminderTime } from '@/lib/habitReminders';
+import { getPermission, refreshNativePermission, requestPermission } from '@/lib/notifications';
 import { PERIOD_LABEL, normalizePeriod } from '@/lib/periods';
+import { isValidTime } from '@/lib/settings';
 
 interface HabitModalProps {
   isOpen: boolean;
@@ -62,6 +67,11 @@ export const HabitModal: React.FC<HabitModalProps> = ({
   const [icon, setIcon] = useState('target');
   const [hideTitle, setHideTitle] = useState(false);
   const [period, setPeriod] = useState<HabitPeriod>('any');
+  // Lembrete individual por hábito (opcional; indisponível para hábitos a evitar)
+  const [reminderEnabled, setReminderEnabled] = useState(false);
+  const [reminderTime, setReminderTime] = useState(() => defaultReminderTimeForPeriod('any'));
+  const [reminderTimeTouched, setReminderTimeTouched] = useState(false);
+  const [reminderPermissionHelp, setReminderPermissionHelp] = useState<string | null>(null);
   const [featured, setFeatured] = useState(false);
   const [cover, setCover] = useState<HabitCoverData | undefined>(undefined);
   const [coverTone, setCoverTone] = useState(DEFAULT_COVER_TONE);
@@ -95,6 +105,7 @@ export const HabitModal: React.FC<HabitModalProps> = ({
     coverJob.current += 1;
     setCoverBusy(false);
     setCoverError('');
+    setReminderPermissionHelp(null);
     setCover(initialHabit?.cover);
     setCoverTone(
       initialHabit?.cover?.type === 'pattern' && isKnownTone(initialHabit.cover.tone)
@@ -102,14 +113,20 @@ export const HabitModal: React.FC<HabitModalProps> = ({
         : DEFAULT_COVER_TONE
     );
     if (initialHabit) {
+      const initialPeriod = normalizePeriod(initialHabit.period);
+      const initialKind = normalizeKind(initialHabit.kind);
+      const savedReminder = normalizeReminderTime(initialHabit.reminderTime);
       setTitle(initialHabit.title);
       setCategory(initialHabit.category || '');
       setDescription(initialHabit.description || '');
       setIcon(initialHabit.icon || 'target');
       setHideTitle(Boolean(initialHabit.hideTitle));
-      setPeriod(normalizePeriod(initialHabit.period));
+      setPeriod(initialPeriod);
+      setReminderEnabled(Boolean(savedReminder) && initialKind !== 'avoid');
+      setReminderTime(savedReminder ?? defaultReminderTimeForPeriod(initialPeriod));
+      setReminderTimeTouched(Boolean(savedReminder));
       setFeatured(Boolean(initialHabit.featured));
-      setKind(normalizeKind(initialHabit.kind));
+      setKind(initialKind);
       const goal = normalizePomoGoal(initialHabit.pomoGoal);
       const amount = !goal && normalizeKind(initialHabit.kind) !== 'avoid'
         ? normalizeAmountGoal(initialHabit.amountGoal)
@@ -133,6 +150,9 @@ export const HabitModal: React.FC<HabitModalProps> = ({
       setHideTitle(false);
       setFeatured(false);
       setPeriod('any');
+      setReminderEnabled(false);
+      setReminderTime(defaultReminderTimeForPeriod('any'));
+      setReminderTimeTouched(false);
       setKind('build');
       setAmountMode('binary');
       setCountTarget(String(DEFAULT_COUNT_TARGET));
@@ -147,6 +167,11 @@ export const HabitModal: React.FC<HabitModalProps> = ({
       setWeeklyTarget(3);
     }
   }, [initialHabit, isOpen]);
+
+  useEffect(() => {
+    if (!isOpen || !Capacitor.isNativePlatform()) return;
+    void refreshNativePermission();
+  }, [isOpen]);
 
   // Mudar a meta de um hábito semanal vale só a partir da próxima semana
   const pendingNote = (() => {
@@ -190,7 +215,8 @@ export const HabitModal: React.FC<HabitModalProps> = ({
       hideTitle,
       featured: featured && featuredAllowed,
       period,
-      // Hábito a evitar não tem meta do Pomo, meta de quantidade nem meta semanal
+      // Hábito a evitar não tem lembrete individual, meta do Pomo, meta de quantidade nem meta semanal
+      reminderTime: reminderEnabled && kind === 'build' && isValidTime(reminderTime) ? reminderTime : undefined,
       kind,
       pomoGoal: goalEnabled && amountMode === 'binary' && kind === 'build'
         ? normalizePomoGoal({ type: goalType, target: goalType === 'minutes' ? goalMinutes : goalSessions })
@@ -209,6 +235,39 @@ export const HabitModal: React.FC<HabitModalProps> = ({
     setFrequency((prev) =>
       prev.includes(dayIndex) ? prev.filter((d) => d !== dayIndex) : [...prev, dayIndex]
     );
+  };
+
+  const handleSelectPeriod = (nextPeriod: HabitPeriod) => {
+    setPeriod(nextPeriod);
+    if (!reminderTimeTouched) {
+      setReminderTime(defaultReminderTimeForPeriod(nextPeriod));
+    }
+  };
+
+  const handleToggleReminder = async (next: boolean) => {
+    if (!next) {
+      setReminderEnabled(false);
+      setReminderPermissionHelp(null);
+      return;
+    }
+    let perm = Capacitor.isNativePlatform() ? await refreshNativePermission() : getPermission();
+    if (perm !== 'granted' && perm !== 'unsupported') {
+      perm = await requestPermission();
+    }
+    if (perm === 'granted') {
+      setReminderPermissionHelp(null);
+      if (!reminderTimeTouched) {
+        setReminderTime(defaultReminderTimeForPeriod(period));
+      }
+      setReminderEnabled(true);
+    } else {
+      setReminderEnabled(false);
+      setReminderPermissionHelp(
+        perm === 'unsupported'
+          ? 'Este navegador não suporta notificações do sistema.'
+          : 'As notificações estão bloqueadas. Libere nas configurações do sistema/navegador para receber avisos.'
+      );
+    }
   };
 
   const pickPattern = (pattern: string) => {
@@ -718,7 +777,7 @@ export const HabitModal: React.FC<HabitModalProps> = ({
                     key={opt}
                     role="radio"
                     aria-checked={selected}
-                    onClick={() => setPeriod(opt)}
+                    onClick={() => handleSelectPeriod(opt)}
                     className={`min-h-[44px] px-1 rounded-xl text-[11px] leading-tight font-mono border transition-all ${
                       selected
                         ? 'bg-zinc-950 text-zinc-50 border-zinc-950 dark:bg-zinc-50 dark:text-zinc-950 dark:border-zinc-50 font-semibold'
@@ -832,6 +891,55 @@ export const HabitModal: React.FC<HabitModalProps> = ({
                   O hábito conta como concluído quando o progresso do dia atinge a meta.
                 </p>
               </div>
+              )}
+            </div>
+
+          {/* Lembrete */}
+          <div
+            className={`p-3 rounded-2xl border space-y-3 transition-colors ${
+              reminderEnabled
+                ? 'bg-zinc-100 dark:bg-zinc-900 border-zinc-400 dark:border-zinc-700'
+                : 'bg-zinc-50 dark:bg-zinc-900/40 border-zinc-200 dark:border-zinc-800'
+            }`}
+          >
+            <Switch
+              label="Lembrar neste horário"
+              description="Notifica no horário escolhido nos dias em que o hábito estiver previsto"
+              checked={reminderEnabled}
+              onChange={(next) => void handleToggleReminder(next)}
+            />
+
+            {reminderEnabled && (
+              <div className="space-y-2 pt-2 border-t border-zinc-200/70 dark:border-zinc-800">
+                <div className="flex items-center justify-between gap-4">
+                  <label htmlFor="habit-reminder-time" className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                    Horário do lembrete
+                  </label>
+                  <input
+                    id="habit-reminder-time"
+                    type="time"
+                    value={reminderTime}
+                    onChange={(e) => {
+                      if (isValidTime(e.target.value)) {
+                        setReminderTime(e.target.value);
+                        setReminderTimeTouched(true);
+                      }
+                    }}
+                    className="min-h-[44px] px-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-base sm:text-xs font-mono tabular-nums focus:outline-none focus:ring-1 focus:ring-zinc-950 dark:focus:ring-zinc-50"
+                  />
+                </div>
+                {!Capacitor.isNativePlatform() && (
+                  <p className="text-[11px] text-zinc-600 dark:text-zinc-400 leading-relaxed">
+                    Na web, o lembrete dispara com o app aberto ou em segundo plano.
+                  </p>
+                )}
+              </div>
+            )}
+
+            {reminderPermissionHelp && (
+              <p role="alert" className="text-[11px] text-zinc-700 dark:text-zinc-300 leading-relaxed">
+                {reminderPermissionHelp}
+              </p>
             )}
           </div>
 

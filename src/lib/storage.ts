@@ -1,4 +1,5 @@
 import { sanitizeMilestonesSeen, type MilestonesSeen } from './milestones';
+import { sanitizeMonolithSeen } from './monolith';
 import { type Habit, type LogsMap, type ProgressMap, type GracesMap, type SlipsMap, type PomoSession, type PomoKind, type PomoTask } from '@/types/habit';
 import { sanitizeProgress, withNormalizedAmountGoal } from './amountGoals';
 import { sanitizeSlips } from './avoid';
@@ -7,6 +8,7 @@ import { sanitizeGraces } from './graces';
 import { DEFAULT_DURATIONS, clampMinutes, type PomoDurations } from './pomo';
 import { DEFAULT_SETTINGS, sanitizeSettings, type AppSettings } from './settings';
 import { withSanitizedCover } from './covers';
+import { withSanitizedReminderTime } from './habitReminders';
 import { pruneDismissals, type GoalDismissals } from './pomoGoals';
 import { normalizeTask } from './tasks';
 
@@ -18,7 +20,10 @@ const SETTINGS_STORAGE_KEY = 'mono_habits_settings_v1';
 const WELCOME_KEY = 'mono_habits_welcome_v1';
 const REMINDER_SENT_KEY = 'mono_habits_reminder_sent_v1';
 const REMINDER_SCHEDULED_TODAY_KEY = 'mono_habits_reminder_sched_v1';
+const HABIT_REMINDER_IDS_KEY = 'mono_habits_habit_reminders_v1';
+const HABIT_REMINDER_SENT_KEY = 'mono_habits_habit_reminders_sent_v1';
 const MILESTONES_SEEN_KEY = 'mono_habits_milestones_seen_v1';
+const MONOLITH_SEEN_KEY = 'mono_habits_monolith_seen_v1';
 const DAY_COMPLETE_KEY = 'mono_habits_day_complete_v1';
 const GOAL_DISMISSED_KEY = 'mono_habits_goal_dismissed_v1';
 const GRACES_STORAGE_KEY = 'mono_habits_graces_v1';
@@ -96,7 +101,7 @@ export function loadLocalHabits(): Habit[] {
     const raw = localStorage.getItem(HABITS_STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.map((h) => withNormalizedAmountGoal(withSanitizedCover(h))) : [];
+    return Array.isArray(parsed) ? parsed.map((h) => withNormalizedAmountGoal(withSanitizedReminderTime(withSanitizedCover(h)))) : [];
   } catch (error) {
     console.error('Falha ao carregar hábitos do localStorage:', error);
     return [];
@@ -415,6 +420,63 @@ export function setScheduledTodayReminder(entry: { dateKey: string; time: string
   }
 }
 
+/** IDs nativos (3000–3999) atualmente agendados para lembretes individuais por hábito */
+export function getScheduledHabitReminderIds(): number[] {
+  try {
+    const raw = localStorage.getItem(HABIT_REMINDER_IDS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((id): id is number => typeof id === 'number' && Number.isInteger(id));
+  } catch {
+    return [];
+  }
+}
+
+export function setScheduledHabitReminderIds(ids: number[]): void {
+  try {
+    if (ids.length > 0) {
+      localStorage.setItem(HABIT_REMINDER_IDS_KEY, JSON.stringify(ids));
+    } else {
+      localStorage.removeItem(HABIT_REMINDER_IDS_KEY);
+    }
+  } catch {
+    /* sem armazenamento */
+  }
+}
+
+/** Mapa (habitId -> 'YYYY-MM-DD|HH:MM') de lembretes individuais já enviados na web no dia atual */
+export function getHabitRemindersSent(todayKey: string): Record<string, string> {
+  try {
+    const raw = localStorage.getItem(HABIT_REMINDER_SENT_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return {};
+    const prefix = `${todayKey}|`;
+    const pruned: Record<string, string> = {};
+    for (const [habitId, token] of Object.entries(parsed as Record<string, unknown>)) {
+      if (typeof token === 'string' && token.startsWith(prefix)) {
+        pruned[habitId] = token;
+      }
+    }
+    return pruned;
+  } catch {
+    return {};
+  }
+}
+
+export function setHabitRemindersSent(map: Record<string, string>): void {
+  try {
+    if (Object.keys(map).length > 0) {
+      localStorage.setItem(HABIT_REMINDER_SENT_KEY, JSON.stringify(map));
+    } else {
+      localStorage.removeItem(HABIT_REMINDER_SENT_KEY);
+    }
+  } catch {
+    /* sem armazenamento */
+  }
+}
+
 // ---------- Exportação e limpeza (gestão de conta) ----------
 
 /** Dados do usuário (hábitos, check-ins, Pomo) para exportação em JSON */
@@ -470,6 +532,27 @@ export function saveMilestonesSeen(seen: MilestonesSeen): void {
   }
 }
 
+/** Último nível do Monólito já visto neste dispositivo; null = ainda não semeado */
+export function loadMonolithSeen(): number | null {
+  try {
+    const raw = localStorage.getItem(MONOLITH_SEEN_KEY);
+    return raw !== null ? sanitizeMonolithSeen(JSON.parse(raw)) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveMonolithSeen(level: number): void {
+  try {
+    const safe = sanitizeMonolithSeen(level);
+    if (safe !== null) {
+      localStorage.setItem(MONOLITH_SEEN_KEY, JSON.stringify(safe));
+    }
+  } catch {
+    /* sem armazenamento */
+  }
+}
+
 /** Último uid sincronizado com a nuvem neste aparelho (evita misturar dados locais de outra conta) */
 export function getLastSyncedUid(): string | null {
   try {
@@ -505,8 +588,10 @@ export function clearLocalAccountData(): void {
       POMO_SESSIONS_KEY,
       REMINDER_SENT_KEY,
       REMINDER_SCHEDULED_TODAY_KEY,
+      HABIT_REMINDER_SENT_KEY,
       DAY_COMPLETE_KEY,
       MILESTONES_SEEN_KEY,
+      MONOLITH_SEEN_KEY,
       GOAL_DISMISSED_KEY
     ].forEach((k) => localStorage.removeItem(k));
   } catch (error) {
@@ -579,8 +664,10 @@ export function clearLocalUserData(): void {
       POMO_TIMER_KEY,
       REMINDER_SENT_KEY,
       REMINDER_SCHEDULED_TODAY_KEY,
+      HABIT_REMINDER_SENT_KEY,
       DAY_COMPLETE_KEY,
       MILESTONES_SEEN_KEY,
+      MONOLITH_SEEN_KEY,
       GOAL_DISMISSED_KEY,
       LAST_SYNCED_UID_KEY
     ].forEach((k) => localStorage.removeItem(k));
