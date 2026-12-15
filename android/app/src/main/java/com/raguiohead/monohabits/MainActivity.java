@@ -7,6 +7,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(GoogleTasksAuthPlugin.class);
+        registerPlugin(QuickCapturePlugin.class);
         super.onCreate(savedInstanceState);
     }
 }

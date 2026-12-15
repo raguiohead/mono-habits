@@ -50,6 +50,21 @@ export default defineConfig({
             type: 'image/svg+xml',
             purpose: 'any maskable'
           }
+        ],
+        shortcuts: [
+          {
+            name: 'Nova tarefa',
+            short_name: 'Nova tarefa',
+            description: 'Captura rápida de tarefa com data e hora',
+            url: '/?capture=1',
+            icons: [
+              {
+                src: '/icon-192.png',
+                sizes: '192x192',
+                type: 'image/png'
+              }
+            ]
+          }
         ]
       },
       injectManifest: {

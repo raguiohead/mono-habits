@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="quick_capture"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_quick_capture"
+        android:shortcutShortLabel="@string/shortcut_quick_capture_short"
+        android:shortcutLongLabel="@string/shortcut_quick_capture_long">
+        <intent
+            android:action="com.raguiohead.monohabits.ACTION_QUICK_CAPTURE"
+            android:targetPackage="com.raguiohead.monohabits"
+            android:targetClass="com.raguiohead.monohabits.MainActivity">
+            <extra android:name="capture" android:value="true" />
+        </intent>
+    </shortcut>
+</shortcuts>

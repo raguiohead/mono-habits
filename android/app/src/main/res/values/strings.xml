@@ -4,4 +4,6 @@
     <string name="title_activity_main">MONO // HABITS</string>
     <string name="package_name">com.raguiohead.monohabits</string>
     <string name="custom_url_scheme">com.raguiohead.monohabits</string>
+    <string name="shortcut_quick_capture_short">Nova tarefa</string>
+    <string name="shortcut_quick_capture_long">Nova tarefa</string>
 </resources>
