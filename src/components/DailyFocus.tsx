@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Plus, Sparkles, Calendar, ChevronDown } from 'lucide-react';
 import { WeeklyStrip } from './WeeklyStrip';
 import { HabitItem } from './HabitItem';
+import { Monolith } from './Monolith';
 import { useHabits } from '@/context/HabitsContext';
 import { parseDateKey, formatFriendlyDate, toDateKey } from '@/lib/dateUtils';
 import {
@@ -15,6 +16,8 @@ import { isDueOn } from '@/lib/weekly';
 import { featuredIds, orderFeaturedFirst } from '@/lib/bento';
 import { useSettings } from '@/context/SettingsContext';
 import { getEffectiveCompletedIds, isAvoid } from '@/lib/avoid';
+import { monolithAriaLabel, monolithState } from '@/lib/monolith';
+import { loadMonolithSeen } from '@/lib/storage';
 import { type Habit, type HabitPeriod } from '@/types/habit';
 
 interface DailyFocusProps {
@@ -27,12 +30,15 @@ export const DailyFocus: React.FC<DailyFocusProps> = ({
   onOpenEditModal
 }) => {
   const {
+    habits,
     activeHabits,
     logs,
+    graces,
     slips,
     selectedDateKey,
     toggleHabitCompletion,
-    seedStarterHabits
+    seedStarterHabits,
+    setActiveTab
   } = useHabits();
 
   const selectedDate = useMemo(() => parseDateKey(selectedDateKey), [selectedDateKey]);
@@ -72,6 +78,13 @@ export const DailyFocus: React.FC<DailyFocusProps> = ({
     () => dueHabits.filter((h) => doneIds.includes(h.id)).length,
     [dueHabits, doneIds]
   );
+
+  // Monólito: camadas acumuladas + nitidez da última semana (64 px ao lado do número protagonista)
+  const monolith = useMemo(
+    () => monolithState({ habits, logs, slips, graces, today: new Date(), seenLevel: loadMonolithSeen() }),
+    [habits, logs, slips, graces]
+  );
+  const monolithLabel = useMemo(() => monolithAriaLabel(monolith), [monolith]);
 
   // Layout bento: grade de 2 colunas, com os hábitos em destaque ocupando a largura toda
   const { settings } = useSettings();
@@ -137,32 +150,46 @@ export const DailyFocus: React.FC<DailyFocusProps> = ({
 
       {/* Cabeçalho da Data & Barra de Progresso */}
       <div className="p-4 sm:p-5 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/60 shadow-xs space-y-3">
-        <div>
-          <h2 className="text-xs font-mono uppercase tracking-wider text-zinc-600 dark:text-zinc-400">
-            Progresso Diário
-          </h2>
-          <p className="text-sm font-semibold tracking-tight mt-0.5">
-            {formatFriendlyDate(selectedDateKey)}
-          </p>
-        </div>
+        <div className="flex items-center justify-between gap-4">
+          <div className="min-w-0 flex-1 space-y-3">
+            <div>
+              <h2 className="text-xs font-mono uppercase tracking-wider text-zinc-600 dark:text-zinc-400">
+                Progresso Diário
+              </h2>
+              <p className="text-sm font-semibold tracking-tight mt-0.5">
+                {formatFriendlyDate(selectedDateKey)}
+              </p>
+            </div>
 
-        {/* Número protagonista: largura reservada (5ch = "10/10") para não haver salto de layout */}
-        <div className="flex items-baseline justify-between gap-3" aria-live="polite" aria-atomic="true">
-          <span className="sr-only">
-            {completedCount} de {dueHabits.length} hábitos concluídos, {progressPercent}% do dia
-          </span>
-          <span
-            aria-hidden="true"
-            className="inline-block min-w-[5ch] text-5xl font-bold font-mono tabular-nums tracking-tighter leading-none"
+            {/* Número protagonista: largura reservada (5ch = "10/10") para não haver salto de layout */}
+            <div className="flex items-baseline gap-3 flex-wrap" aria-live="polite" aria-atomic="true">
+              <span className="sr-only">
+                {completedCount} de {dueHabits.length} hábitos concluídos, {progressPercent}% do dia
+              </span>
+              <span
+                aria-hidden="true"
+                className="inline-block min-w-[5ch] text-5xl font-bold font-mono tabular-nums tracking-tighter leading-none"
+              >
+                {completedCount}/{dueHabits.length}
+              </span>
+              <span
+                aria-hidden="true"
+                className="text-xs font-mono tabular-nums text-zinc-600 dark:text-zinc-400"
+              >
+                <span className="inline-block min-w-[3ch] text-right">{progressPercent}%</span> do dia
+              </span>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('stats')}
+            aria-label={monolithLabel}
+            title={monolithLabel}
+            className="shrink-0 w-16 h-16 rounded-xl flex items-center justify-center hover:bg-zinc-100/80 dark:hover:bg-zinc-800/60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950 dark:focus-visible:ring-zinc-50"
           >
-            {completedCount}/{dueHabits.length}
-          </span>
-          <span
-            aria-hidden="true"
-            className="text-xs font-mono tabular-nums text-zinc-600 dark:text-zinc-400"
-          >
-            <span className="inline-block min-w-[3ch] text-right">{progressPercent}%</span> do dia
-          </span>
+            <Monolith level={monolith.level} clarity={monolith.clarity} size={64} decorative />
+          </button>
         </div>
 
         {/* Barra de Progresso Monocromática */}
