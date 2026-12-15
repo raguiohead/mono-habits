@@ -24,7 +24,8 @@ test.describe('Foco diário', () => {
 
   test('cria um hábito pelo modal e ele persiste após recarregar', async ({ page }) => {
     await openWithExamples(page);
-    await page.getByRole('button', { name: 'Criar novo hábito' }).click();
+    await page.getByRole('button', { name: 'Criar', exact: true }).click();
+    await page.getByRole('dialog').getByRole('button', { name: /Hábito/ }).click();
     await page.locator('#habit-title').fill('Beber água');
     await page.getByRole('button', { name: 'Criar Hábito' }).click();
     await expect(page.getByText('HÁBITOS DO DIA (5)')).toBeVisible();
@@ -35,7 +36,8 @@ test.describe('Foco diário', () => {
 
   test('o título do hábito é tratado como texto (sem XSS)', async ({ page }) => {
     await openWithExamples(page);
-    await page.getByRole('button', { name: 'Criar novo hábito' }).click();
+    await page.getByRole('button', { name: 'Criar', exact: true }).click();
+    await page.getByRole('dialog').getByRole('button', { name: /Hábito/ }).click();
     await page.locator('#habit-title').fill('<img src=x onerror="window.__xss=1">');
     await page.getByRole('button', { name: 'Criar Hábito' }).click();
     await expect(page.getByText('HÁBITOS DO DIA (5)')).toBeVisible();
@@ -91,5 +93,47 @@ test.describe('PWA', () => {
     await context.setOffline(true);
     await page.reload();
     await expect(page).toHaveTitle(/MONO \/\/ HABITS/);
+  });
+});
+
+test.describe('Captura rápida de tarefas', () => {
+  test('entende data e hora no Pomo, permite desfazer chip e cria com Enter', async ({ page }) => {
+    await openWithExamples(page);
+    await page.getByRole('button', { name: 'Pomo', exact: true }).last().click();
+
+    const input = page.locator('#pomo-quick-task-input');
+    await input.fill('estudar Tera amanhã 19h');
+    await expect(page.getByRole('button', { name: /Descartar data reconhecida: Amanhã/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Descartar horário reconhecido: 19:00/ })).toBeVisible();
+
+    await input.press('Enter');
+    const row = page.getByTestId('task-row').first();
+    await expect(row).toContainText('estudar Tera');
+    await expect(row).toContainText('AMANHÃ · 19:00');
+
+    // Descartando um chip antes de criar
+    await input.fill('revisar slides amanhã 9h');
+    await page.getByRole('button', { name: /Descartar horário reconhecido: 09:00/ }).click();
+    await input.press('Enter');
+    const secondRow = page.getByTestId('task-row').filter({ hasText: 'revisar slides 9h' });
+    await expect(secondRow).toBeVisible();
+    await expect(secondRow).toContainText('AMANHÃ');
+    await expect(secondRow).not.toContainText('09:00');
+  });
+
+  test('atalho /?capture=1 abre direto no campo de captura com foco', async ({ page }) => {
+    await openWithExamples(page);
+    await page.goto('/?capture=1');
+
+    const modalInput = page.locator('#quick-capture-modal-input');
+    await expect(modalInput).toBeVisible();
+    await expect(modalInput).toBeFocused();
+
+    await modalInput.fill('comprar café amanhã 2p');
+    await modalInput.press('Enter');
+    await expect(modalInput).not.toBeVisible();
+
+    await page.getByRole('button', { name: 'Pomo', exact: true }).last().click();
+    await expect(page.getByTestId('task-row').first()).toContainText('comprar café');
   });
 });
