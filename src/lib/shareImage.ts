@@ -1,4 +1,5 @@
 import type { Habit, HeatmapDay, LogsMap, PomoSession } from '@/types/habit';
+import type { MonolithClarity } from './monolith';
 import { parseDateKey } from './dateUtils';
 
 export const CARD_W = 1080;
@@ -223,6 +224,11 @@ export function wrappedPeriod(now: Date): { days: number; label: string } {
 
 // ---------- Cartões ----------
 
+export interface ShareMonolithSpec {
+  level: number;
+  clarity: MonolithClarity;
+}
+
 export type ShareCardSpec =
   | {
       kind: 'grid';
@@ -231,6 +237,7 @@ export type ShareCardSpec =
       days: GridDay[];
       rate: number;
       bestStreak: number;
+      monolith?: ShareMonolithSpec;
       habitCount?: number; // só quando o usuário escolher incluir
     }
   | {
@@ -238,6 +245,7 @@ export type ShareCardSpec =
       theme: ShareTheme;
       title: string;
       items: { label: string; value: string }[];
+      monolith?: ShareMonolithSpec;
       habitCount?: number;
     }
   | {
@@ -246,6 +254,7 @@ export type ShareCardSpec =
       title: string;
       weekday: string | null;
       rate: number;
+      monolith?: ShareMonolithSpec;
       habitCount?: number;
     };
 
@@ -256,9 +265,13 @@ export function buildWrappedCards(
   days: HeatmapDay[],
   rate: number,
   stats: WrappedStats,
-  habitCount?: number
+  habitCount?: number,
+  monolith?: ShareMonolithSpec
 ): ShareCardSpec[] {
-  const base = habitCount !== undefined ? { habitCount } : {};
+  const base = {
+    ...(habitCount !== undefined ? { habitCount } : {}),
+    ...(monolith !== undefined ? { monolith } : {})
+  };
   return [
     { kind: 'grid', theme, title, days: toGridDays(days), rate, bestStreak: stats.bestStreak, ...base },
     {
