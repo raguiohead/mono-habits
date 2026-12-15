@@ -1,4 +1,5 @@
 import { sanitizeMilestonesSeen, type MilestonesSeen } from './milestones';
+import { sanitizeMonolithSeen } from './monolith';
 import { type Habit, type LogsMap, type GracesMap, type SlipsMap, type PomoSession, type PomoKind, type PomoTask } from '@/types/habit';
 import { sanitizeSlips } from './avoid';
 import { sanitizeLockConfig, type LockConfig } from './lock';
@@ -17,6 +18,7 @@ const WELCOME_KEY = 'mono_habits_welcome_v1';
 const REMINDER_SENT_KEY = 'mono_habits_reminder_sent_v1';
 const REMINDER_SCHEDULED_TODAY_KEY = 'mono_habits_reminder_sched_v1';
 const MILESTONES_SEEN_KEY = 'mono_habits_milestones_seen_v1';
+const MONOLITH_SEEN_KEY = 'mono_habits_monolith_seen_v1';
 const DAY_COMPLETE_KEY = 'mono_habits_day_complete_v1';
 const GOAL_DISMISSED_KEY = 'mono_habits_goal_dismissed_v1';
 const GRACES_STORAGE_KEY = 'mono_habits_graces_v1';
@@ -448,6 +450,27 @@ export function saveMilestonesSeen(seen: MilestonesSeen): void {
   }
 }
 
+/** Último nível do Monólito já visto neste dispositivo; null = ainda não semeado */
+export function loadMonolithSeen(): number | null {
+  try {
+    const raw = localStorage.getItem(MONOLITH_SEEN_KEY);
+    return raw !== null ? sanitizeMonolithSeen(JSON.parse(raw)) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveMonolithSeen(level: number): void {
+  try {
+    const safe = sanitizeMonolithSeen(level);
+    if (safe !== null) {
+      localStorage.setItem(MONOLITH_SEEN_KEY, JSON.stringify(safe));
+    }
+  } catch {
+    /* sem armazenamento */
+  }
+}
+
 /** Último uid sincronizado com a nuvem neste aparelho (evita misturar dados locais de outra conta) */
 export function getLastSyncedUid(): string | null {
   try {
@@ -484,6 +507,7 @@ export function clearLocalAccountData(): void {
       REMINDER_SCHEDULED_TODAY_KEY,
       DAY_COMPLETE_KEY,
       MILESTONES_SEEN_KEY,
+      MONOLITH_SEEN_KEY,
       GOAL_DISMISSED_KEY
     ].forEach((k) => localStorage.removeItem(k));
   } catch (error) {
@@ -554,6 +578,7 @@ export function clearLocalUserData(): void {
       REMINDER_SCHEDULED_TODAY_KEY,
       DAY_COMPLETE_KEY,
       MILESTONES_SEEN_KEY,
+      MONOLITH_SEEN_KEY,
       GOAL_DISMISSED_KEY,
       LAST_SYNCED_UID_KEY
     ].forEach((k) => localStorage.removeItem(k));
