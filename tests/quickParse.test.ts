@@ -176,6 +176,41 @@ const REAL_PHRASES: ParseCase[] = [
     label: '32. palavra terminando em "dia" antes de dd/mm não é mutilada',
     input: 'renovar academia 20/12',
     expected: { title: 'renovar academia', dueDate: '2026-12-20' }
+  },
+  {
+    label: '33. artigo "as" seguido de substantivo não vira horário',
+    input: 'revisar as 2 provas',
+    expected: { title: 'revisar as 2 provas' }
+  },
+  {
+    label: '34. artigo "as" com data na frase reconhece só a data',
+    input: 'imprimir as 3 cópias amanhã',
+    expected: { title: 'imprimir as 3 cópias', dueDate: '2026-12-15' }
+  },
+  {
+    label: '35. "às 7" no fim do texto vira 07:00 (já passou às 10h -> amanhã)',
+    input: 'ligar pro banco às 7',
+    expected: { title: 'ligar pro banco', dueDate: '2026-12-15', dueTime: '07:00' }
+  },
+  {
+    label: '36. "às 8 da noite" soma 12 e remove "da noite" do título',
+    input: 'jantar às 8 da noite',
+    expected: { title: 'jantar', dueDate: '2026-12-14', dueTime: '20:00' }
+  },
+  {
+    label: '37. "as 10 horas" reconhece 10:00 e remove "horas" do título',
+    input: 'reunião as 10 horas',
+    expected: { title: 'reunião', dueDate: '2026-12-15', dueTime: '10:00' }
+  },
+  {
+    label: '38. "às 3 da tarde" soma 12 e vira 15:00',
+    input: 'dentista às 3 da tarde',
+    expected: { title: 'dentista', dueDate: '2026-12-14', dueTime: '15:00' }
+  },
+  {
+    label: '39. "às 7" seguido de pontuação é reconhecido',
+    input: 'ligar pro banco às 7, confirmar boleto',
+    expected: { title: 'ligar pro banco, confirmar boleto', dueDate: '2026-12-15', dueTime: '07:00' }
   }
 ];
 

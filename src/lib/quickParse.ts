@@ -290,16 +290,32 @@ function matchTime(
     return { dueTime: formatHHMM(hours, minutes), span: { start, end, kind: 'time' } };
   }
 
-  // 4. "às 7" / "as 7" / "às 19" (1–11 manhã, 12 meio-dia, 13–23 tarde/noite)
-  const asHourRe = /as\s+(\d{1,2})/g;
+  // 4. "às 7" / "as 7" / "às 8 da noite" / "as 10 horas"
+  // Para não confundir o artigo "as" (ex.: "revisar as 2 provas"), só aceita quando
+  // o número é seguido de sufixo de hora/período ("horas", "hrs", "hr", "da manha/tarde/noite"),
+  // pontuação ou fim do texto.
+  const asHourRe =
+    /as\s+(\d{1,2})(?:\s+(horas)|\s*(hrs|hr))?(?:\s+da\s+(manha|tarde|noite))?/g;
   for (const m of norm.matchAll(asHourRe)) {
     const start = m.index!;
     const end = start + m[0].length;
     if (!isBounded(norm, start, end) || overlaps(spans, start, end)) continue;
     // Evita capturar "as 18/12" ou "as 7:30" parciais
     if (norm[end] === '/' || norm[end] === ':') continue;
-    const hours = Number(m[1]);
+
+    const unit = m[2] || m[3];
+    const period = m[4];
+    if (!unit && !period) {
+      const rest = norm.slice(end);
+      const isEndOrPunct = /^\s*(?:$|[,.;!?)\]\-–—·])/.test(rest);
+      if (!isEndOrPunct) continue;
+    }
+
+    let hours = Number(m[1]);
     if (hours < 0 || hours > 23) continue;
+    if ((period === 'tarde' || period === 'noite') && hours >= 1 && hours <= 11) {
+      hours += 12;
+    }
     return { dueTime: formatHHMM(hours, 0), span: { start, end, kind: 'time' } };
   }
 
@@ -331,6 +347,7 @@ function stripSpans(original: string, spans: MatchedSpan[], indexMap: number[]):
 
   return out
     .replace(/\s+/g, ' ')
+    .replace(/\s+([,.;!?])/g, '$1')
     .replace(/^[\s,;\-–—:·]+|[\s,;\-–—:·]+$/g, '')
     .trim();
 }
