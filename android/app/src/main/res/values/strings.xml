@@ -4,6 +4,22 @@
     <string name="title_activity_main">MONO // HABITS</string>
     <string name="package_name">com.raguiohead.monohabits</string>
     <string name="custom_url_scheme">com.raguiohead.monohabits</string>
+
+    <!-- Widget da tela inicial -->
+    <string name="widget_today_label">MONO // HABITS · Hoje</string>
+    <string name="widget_today_description">Veja os hábitos de hoje e marque como feitos direto na tela inicial.</string>
+    <string name="widget_header_title">HOJE</string>
+    <string name="widget_empty_stale">Abra o app para atualizar</string>
+    <string name="widget_empty_no_habits">Nenhum hábito para hoje</string>
+    <string name="widget_empty_open_app">Abra o app para acompanhar hoje</string>
+    <string name="widget_private_subtitle">Modo protegido ativo</string>
+    <string name="widget_hidden_habit">Hábito discreto</string>
+    <string name="widget_all_done">Dia concluído</string>
+    <string name="widget_progress_of">%1$d de %2$d</string>
+    <string name="widget_progress_slash">%1$d/%2$d</string>
+    <string name="widget_pending_one">1 pendente</string>
+    <string name="widget_pending_many">%1$d pendentes</string>
+
     <string name="shortcut_quick_capture_short">Nova tarefa</string>
     <string name="shortcut_quick_capture_long">Nova tarefa</string>
 </resources>

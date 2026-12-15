@@ -16,6 +16,7 @@ import { ReminderScheduler } from '@/components/ReminderScheduler';
 import { PushListener } from '@/components/PushListener';
 import { logUsage } from '@/lib/usageClient';
 import { CompletionQueueSync } from '@/components/CompletionQueueSync';
+import { HomeWidgetSync } from '@/components/HomeWidgetSync';
 import { DeleteConfirmModal } from '@/components/DeleteConfirmModal';
 import { BottomNav } from '@/components/BottomNav';
 import { CreateChoiceModal, type CreateSheetMode } from '@/components/CreateChoiceModal';
@@ -166,6 +167,7 @@ const MainContent: React.FC = () => {
       <ReminderScheduler />
       <PushListener />
       <CompletionQueueSync />
+      <HomeWidgetSync />
       <DayCompleteEffect />
       <MilestoneWatcher />
       <MonolithWatcher />
