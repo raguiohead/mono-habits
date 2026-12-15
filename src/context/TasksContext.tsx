@@ -57,6 +57,8 @@ interface TasksContextType {
   ) => Promise<PomoTask>;
   /** Salva alterações completas em uma tarefa */
   saveTask: (task: PomoTask) => Promise<void>;
+  /** Atualiza múltiplas tarefas em lote (sem disparar toasts individuais) */
+  updateTasksBatch: (updatedTasks: PomoTask[]) => Promise<void>;
   /** Atualiza campos parciais da tarefa (título, notas, estimativa, prazo) */
   updateTask: (
     taskId: string,
@@ -530,6 +532,47 @@ export const TasksProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     [persistAndSyncTask]
   );
 
+  const updateTasksBatch = useCallback(
+    async (updatedTasks: PomoTask[]) => {
+      if (updatedTasks.length === 0) return;
+      const byId = new Map<string, PomoTask>();
+      for (const task of updatedTasks) {
+        byId.set(task.id, task);
+      }
+
+      const appliedTasks: PomoTask[] = [];
+      setRawTasks((prev) => {
+        const next = prev.map((existing) => {
+          if (existing.deleted) return existing;
+          const replacement = byId.get(existing.id);
+          if (!replacement) return existing;
+          appliedTasks.push(replacement);
+          return replacement;
+        });
+        rawTasksRef.current = next;
+        saveLocalTasks(next);
+        return next;
+      });
+
+      if (user && db && isFirebaseConfigured && appliedTasks.length > 0) {
+        const activeDb = db;
+        try {
+          await Promise.all(
+            appliedTasks.map((t) => {
+              const taskRef = doc(activeDb, 'artifacts', appId, 'users', user.uid, 'tasks', t.id);
+              return setDoc(taskRef, toFirestoreTask(t));
+            })
+          );
+        } catch (err) {
+          console.error('[Firestore] Falha ao atualizar tarefas em lote:', err);
+        }
+      }
+
+      triggerDebouncedGoogleSync();
+    },
+    [user, triggerDebouncedGoogleSync]
+  );
+
   const updateTask = useCallback(
     async (
       taskId: string,
@@ -709,6 +752,7 @@ export const TasksProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       linkableTasks,
       createTask,
       saveTask,
+      updateTasksBatch,
       updateTask,
       deleteTask,
       toggleTaskDone,
@@ -730,6 +774,7 @@ export const TasksProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       linkableTasks,
       createTask,
       saveTask,
+      updateTasksBatch,
       updateTask,
       deleteTask,
       toggleTaskDone,

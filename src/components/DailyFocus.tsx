@@ -3,7 +3,10 @@ import { Plus, Sparkles, Calendar, ChevronDown } from 'lucide-react';
 import { WeeklyStrip } from './WeeklyStrip';
 import { HabitItem } from './HabitItem';
 import { Monolith } from './Monolith';
+import { InlineNotice } from './InlineNotice';
+import { ReplanModal } from './ReplanModal';
 import { useHabits } from '@/context/HabitsContext';
+import { useTasks } from '@/context/TasksContext';
 import { parseDateKey, formatFriendlyDate, toDateKey } from '@/lib/dateUtils';
 import {
   PERIOD_LABEL,
@@ -17,8 +20,17 @@ import { featuredIds, orderFeaturedFirst } from '@/lib/bento';
 import { useSettings } from '@/context/SettingsContext';
 import { getEffectiveCompletedIds, isAvoid } from '@/lib/avoid';
 import { monolithAriaLabel, monolithState } from '@/lib/monolith';
-import { loadMonolithSeen } from '@/lib/storage';
-import { type Habit, type HabitPeriod } from '@/types/habit';
+import { addGrace } from '@/lib/graces';
+import {
+  applyTaskMoves,
+  buildReplanPlan,
+  formatReplanNoticeText,
+  hasReplanItems,
+  type ReplanGraceCandidate,
+  type TaskMove
+} from '@/lib/replan';
+import { getReplanDismissedDate, loadMonolithSeen, setReplanDismissedDate } from '@/lib/storage';
+import { type GracesMap, type Habit, type HabitPeriod, type PomoTask } from '@/types/habit';
 
 interface DailyFocusProps {
   onOpenCreateModal: () => void;
@@ -37,9 +49,13 @@ export const DailyFocus: React.FC<DailyFocusProps> = ({
     slips,
     selectedDateKey,
     toggleHabitCompletion,
+    applyGrace,
+    undoGrace,
+    showToast,
     seedStarterHabits,
     setActiveTab
   } = useHabits();
+  const { tasks, updateTasksBatch } = useTasks();
 
   const selectedDate = useMemo(() => parseDateKey(selectedDateKey), [selectedDateKey]);
 
@@ -136,7 +152,123 @@ export const DailyFocus: React.FC<DailyFocusProps> = ({
       document.removeEventListener('visibilitychange', tick);
     };
   }, []);
-  const currentPeriod = selectedDateKey === toDateKey(now) ? getCurrentPeriod(now) : null;
+  const todayKey = toDateKey(now);
+  const currentPeriod = selectedDateKey === todayKey ? getCurrentPeriod(now) : null;
+
+  // Replanejar o dia: tarefas atrasadas, hábitos perdidos de ontem e (após 20:00) tarefas abertas de hoje
+  const [replanDismissedDate, setReplanDismissedDateState] = useState<string | null>(() =>
+    getReplanDismissedDate()
+  );
+  const [isReplanOpen, setIsReplanOpen] = useState(false);
+
+  const replanPlan = useMemo(
+    () =>
+      buildReplanPlan({
+        now,
+        tasks,
+        habits,
+        logs,
+        graces,
+        slips,
+        gracesPerMonth: settings.graceDaysPerMonth
+      }),
+    [now, tasks, habits, logs, graces, slips, settings.graceDaysPerMonth]
+  );
+
+  const showReplanNotice =
+    selectedDateKey === todayKey &&
+    replanDismissedDate !== todayKey &&
+    hasReplanItems(replanPlan);
+
+  const handleDismissReplan = () => {
+    setReplanDismissedDate(todayKey);
+    setReplanDismissedDateState(todayKey);
+  };
+
+  const handleApplyReplan = async (payload: {
+    moves: TaskMove[];
+    selectedGraces: ReplanGraceCandidate[];
+  }) => {
+    const applyNow = new Date();
+    const applyTodayKey = toDateKey(applyNow);
+    const prevDismissed = replanDismissedDate;
+
+    const movedAll = applyTaskMoves(tasks, payload.moves, applyNow);
+    const prevById = new Map(tasks.map((t) => [t.id, t]));
+    const changedTasks: PomoTask[] = [];
+    const prevTaskSnapshots: PomoTask[] = [];
+    for (const nextTask of movedAll) {
+      const prevTask = prevById.get(nextTask.id);
+      if (prevTask && prevTask !== nextTask) {
+        changedTasks.push(nextTask);
+        prevTaskSnapshots.push(prevTask);
+      }
+    }
+
+    if (changedTasks.length > 0) {
+      await updateTasksBatch(changedTasks);
+    }
+
+    const appliedGraces: ReplanGraceCandidate[] = [];
+    let anyGraceBlocked = false;
+    for (const candidate of payload.selectedGraces) {
+      const ok = await applyGrace(candidate.habitId, candidate.dateKey);
+      if (ok) appliedGraces.push(candidate);
+      else anyGraceBlocked = true;
+    }
+
+    const nextGraces: GracesMap = appliedGraces.reduce(
+      (acc, g) => addGrace(acc, g.dateKey, g.habitId),
+      graces
+    );
+    const remainingPlan = buildReplanPlan({
+      now: applyNow,
+      tasks: movedAll,
+      habits,
+      logs,
+      graces: nextGraces,
+      slips,
+      gracesPerMonth: settings.graceDaysPerMonth
+    });
+    const dismissedOnApply = hasReplanItems(remainingPlan);
+    if (dismissedOnApply) {
+      setReplanDismissedDate(applyTodayKey);
+      setReplanDismissedDateState(applyTodayKey);
+    }
+
+    setIsReplanOpen(false);
+
+    if (changedTasks.length === 0 && appliedGraces.length === 0 && anyGraceBlocked) {
+      return;
+    }
+
+    let undone = false;
+    showToast('Dia replanejado.', {
+      label: 'Desfazer',
+      onClick: () => {
+        if (undone) return;
+        undone = true;
+        void (async () => {
+          if (prevTaskSnapshots.length > 0) {
+            const undoAt = Math.max(Date.now(), applyNow.getTime() + 1);
+            const restored = prevTaskSnapshots.map((t) => ({
+              ...t,
+              updatedAt: undoAt
+            }));
+            await updateTasksBatch(restored);
+          }
+          for (const g of appliedGraces) {
+            await undoGrace(g.habitId, g.dateKey);
+          }
+          if (dismissedOnApply) {
+            setReplanDismissedDate(prevDismissed);
+            setReplanDismissedDateState(prevDismissed);
+          }
+          showToast('Replanejamento desfeito.');
+        })();
+      }
+    });
+  };
 
   // Escolhas manuais de abrir/recolher (só em memória). Uma escolha vale enquanto o estado de
   // conclusão da seção não mudar; ao concluir (ou reabrir) a seção, volta ao comportamento automático.
@@ -147,6 +279,18 @@ export const DailyFocus: React.FC<DailyFocusProps> = ({
     <div className="space-y-6">
       {/* Fita Semanal */}
       <WeeklyStrip />
+
+      {/* Aviso de Replanejamento */}
+      {showReplanNotice && (
+        <InlineNotice
+          text={formatReplanNoticeText(replanPlan)}
+          actionLabel="Replanejar"
+          onAction={() => setIsReplanOpen(true)}
+          onDismiss={handleDismissReplan}
+          regionLabel="Replanejar o dia"
+          dismissLabel="Dispensar aviso de replanejamento"
+        />
+      )}
 
       {/* Cabeçalho da Data & Barra de Progresso */}
       <div className="p-4 sm:p-5 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/60 shadow-xs space-y-3">
@@ -303,6 +447,18 @@ export const DailyFocus: React.FC<DailyFocusProps> = ({
           </div>
         )}
       </div>
+
+      {isReplanOpen && (
+        <ReplanModal
+          plan={replanPlan}
+          habits={habits}
+          graces={graces}
+          gracesPerMonth={settings.graceDaysPerMonth}
+          now={now}
+          onClose={() => setIsReplanOpen(false)}
+          onApply={handleApplyReplan}
+        />
+      )}
     </div>
   );
 };
