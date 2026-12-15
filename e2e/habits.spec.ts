@@ -46,7 +46,8 @@ test.describe('Foco diário', () => {
 
   test('cria um hábito de quantidade, incrementa até a meta e desfaz ao reduzir', async ({ page }) => {
     await openWithExamples(page);
-    await page.getByRole('button', { name: 'Criar novo hábito' }).click();
+    await page.getByRole('button', { name: 'Criar', exact: true }).click();
+    await page.getByRole('dialog').getByRole('button', { name: /Hábito/ }).click();
     await page.locator('#habit-title').fill('Hidratação diária');
     await page.getByRole('radio', { name: 'Quantidade' }).click();
     await page.locator('#habit-amount-target').fill('3');
