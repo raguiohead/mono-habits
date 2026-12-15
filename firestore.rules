@@ -19,8 +19,10 @@ rules_version = '2';
 //    - cover: map (opcional, pattern ou image com dataUrl <= 130000 chars)
 //    - featured: bool (opcional)
 //    - period: 'morning' | 'afternoon' | 'evening' | 'any' (opcional)
+//    - reminderTime: string HH:MM 24h (opcional)
 //    - kind: 'build' | 'avoid' (opcional)
 //    - pomoGoal: map { type: 'sessions'|'minutes', target: number } (opcional)
+//    - amountGoal: map { type: 'count'|'minutes', target: 1..1000, unit?: 1..12, step?: 1..100 } (opcional)
 //    - weeklyTarget: number 1..7 (opcional)
 //    - weeklyTargetFrom: string YYYY-MM-DD (opcional)
 //    - weeklyTargets: list (opcional, <= 20 itens)
@@ -28,6 +30,11 @@ rules_version = '2';
 // 2. Subcoleção: logs/{dateKey} (dateKey = YYYY-MM-DD)
 //    - date: string (obrigatório, == dateKey)
 //    - completedHabitIds: list<string> (obrigatório, <= 200 itens)
+//    - updatedAt: number (opcional, >= 0)
+//
+// 2b. Subcoleção: progress/{dateKey} (dateKey = YYYY-MM-DD)
+//    - date: string (obrigatório, == dateKey)
+//    - values: map<habitId, number> (obrigatório, <= 200 itens)
 //    - updatedAt: number (opcional, >= 0)
 //
 // 3. Subcoleções: graces/{dateKey} e slips/{dateKey} (dateKey = YYYY-MM-DD)
@@ -50,6 +57,8 @@ rules_version = '2';
 //    - id: string (obrigatório, == taskId, 1..100)
 //    - title: string (obrigatório, 1..200)
 //    - notes: string (opcional, <= 1000)
+//    - dueDate: string YYYY-MM-DD (opcional)
+//    - dueTime: string HH:MM (opcional, só com dueDate)
 //    - estimatedPomos: number (obrigatório, 1..12)
 //    - done: bool (obrigatório)
 //    - doneAt: number (opcional, >= 0)
@@ -80,6 +89,12 @@ service cloud.firestore {
       return value is string &&
         value.size() == 10 &&
         value.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isTimeKey(value) {
+      return value is string &&
+        value.size() == 5 &&
+        value.matches('^([01]\\d|2[0-3]):[0-5]\\d$');
     }
 
     function isValidHabitCover(cover) {
@@ -118,6 +133,18 @@ service cloud.firestore {
         );
     }
 
+    function isValidAmountGoal(goal) {
+      return goal is map &&
+        goal.keys().hasOnly(['type', 'target', 'unit', 'step']) &&
+        goal.keys().hasAll(['type', 'target']) &&
+        goal.type in ['count', 'minutes'] &&
+        goal.target is number &&
+        goal.target >= 1 &&
+        goal.target <= 1000 &&
+        (!('unit' in goal) || (goal.unit is string && goal.unit.size() >= 1 && goal.unit.size() <= 12)) &&
+        (!('step' in goal) || (goal.step is number && goal.step >= 1 && goal.step <= 100));
+    }
+
     function isValidHabit(habitId, data) {
       return habitId.size() >= 1 &&
         habitId.size() <= 100 &&
@@ -131,8 +158,10 @@ service cloud.firestore {
           'cover',
           'featured',
           'period',
+          'reminderTime',
           'kind',
           'pomoGoal',
+          'amountGoal',
           'weeklyTarget',
           'weeklyTargetFrom',
           'weeklyTargets',
@@ -162,8 +191,10 @@ service cloud.firestore {
         (!('cover' in data) || isValidHabitCover(data.cover)) &&
         (!('featured' in data) || data.featured is bool) &&
         (!('period' in data) || data.period in ['morning', 'afternoon', 'evening', 'any']) &&
+        (!('reminderTime' in data) || (data.reminderTime is string && data.reminderTime.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$'))) &&
         (!('kind' in data) || data.kind in ['build', 'avoid']) &&
         (!('pomoGoal' in data) || isValidPomoGoal(data.pomoGoal)) &&
+        (!('amountGoal' in data) || isValidAmountGoal(data.amountGoal)) &&
         (!('weeklyTarget' in data) || (data.weeklyTarget is number && data.weeklyTarget >= 1 && data.weeklyTarget <= 7)) &&
         (!('weeklyTargetFrom' in data) || isDateKey(data.weeklyTargetFrom)) &&
         (!('weeklyTargets' in data) || (data.weeklyTargets is list && data.weeklyTargets.size() <= 20));
@@ -177,6 +208,17 @@ service cloud.firestore {
         data.date == dateKey &&
         data.completedHabitIds is list &&
         data.completedHabitIds.size() <= 200 &&
+        (!('updatedAt' in data) || (data.updatedAt is number && data.updatedAt >= 0));
+    }
+
+    function isValidProgress(dateKey, data) {
+      return isDateKey(dateKey) &&
+        data.keys().hasOnly(['date', 'values', 'updatedAt']) &&
+        data.keys().hasAll(['date', 'values']) &&
+        data.date is string &&
+        data.date == dateKey &&
+        data.values is map &&
+        data.values.size() <= 200 &&
         (!('updatedAt' in data) || (data.updatedAt is number && data.updatedAt >= 0));
     }
 
@@ -254,6 +296,8 @@ service cloud.firestore {
           'id',
           'title',
           'notes',
+          'dueDate',
+          'dueTime',
           'estimatedPomos',
           'done',
           'doneAt',
@@ -270,6 +314,8 @@ service cloud.firestore {
         data.title.size() >= 1 &&
         data.title.size() <= 200 &&
         (!('notes' in data) || (data.notes is string && data.notes.size() <= 1000)) &&
+        (!('dueDate' in data) || isDateKey(data.dueDate)) &&
+        (!('dueTime' in data) || ('dueDate' in data && isTimeKey(data.dueTime))) &&
         data.estimatedPomos is number &&
         data.estimatedPomos >= 1 &&
         data.estimatedPomos <= 12 &&
@@ -313,6 +359,11 @@ service cloud.firestore {
       match /logs/{dateKey} {
         allow read, delete: if isOwner(userId);
         allow create, update: if isOwner(userId) && isValidLog(dateKey, request.resource.data);
+      }
+
+      match /progress/{dateKey} {
+        allow read, delete: if isOwner(userId);
+        allow create, update: if isOwner(userId) && isValidProgress(dateKey, request.resource.data);
       }
 
       match /graces/{dateKey} {

@@ -9,6 +9,7 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(GoogleTasksAuthPlugin.class);
         registerPlugin(HomeWidgetPlugin.class);
+        registerPlugin(QuickCapturePlugin.class);
         super.onCreate(savedInstanceState);
     }
 }

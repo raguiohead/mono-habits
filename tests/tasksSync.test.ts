@@ -860,4 +860,194 @@ describe('applySyncResult (prevenção de condição de corrida)', () => {
       expect(toRemove.some((t) => t.id === 'task-already-in-target')).toBe(false);
     });
   });
+
+  describe('ida e volta de dueDate com o Google Tasks preservando dueTime local', () => {
+    const LIST_ID = 'test-list-due';
+
+    it('envia dueDate como ISO midnight UTC ao criar tarefa no Google Tasks', () => {
+      const localTasks: PomoTask[] = [
+        {
+          id: 'task-due-create',
+          title: 'Estudar Tera',
+          dueDate: '2026-12-15',
+          dueTime: '19:00',
+          estimatedPomos: 2,
+          done: false,
+          createdAt: 1000,
+          updatedAt: 1000,
+          order: 0
+        }
+      ];
+
+      const plan = mergeTasks(localTasks, [], LIST_ID);
+      expect(plan.toPushCreateRemote).toHaveLength(1);
+      expect(plan.toPushCreateRemote[0].payload.due).toBe('2026-12-15T00:00:00.000Z');
+    });
+
+    it('envia due atualizado (ou null ao remover data) quando local é mais recente', () => {
+      const localTasks: PomoTask[] = [
+        {
+          id: 'task-due-update',
+          title: 'Revisar slides',
+          dueDate: '2026-12-18',
+          dueTime: '09:00',
+          estimatedPomos: 2,
+          done: false,
+          createdAt: 1000,
+          updatedAt: new Date('2026-12-14T15:00:00.000Z').getTime(),
+          order: 0,
+          google: {
+            listId: LIST_ID,
+            taskId: 'gtask-due-1',
+            updated: '2026-12-14T10:00:00.000Z'
+          }
+        },
+        {
+          id: 'task-due-cleared',
+          title: 'Sem prazo agora',
+          estimatedPomos: 1,
+          done: false,
+          createdAt: 1000,
+          updatedAt: new Date('2026-12-14T15:00:00.000Z').getTime(),
+          order: 1,
+          google: {
+            listId: LIST_ID,
+            taskId: 'gtask-due-2',
+            updated: '2026-12-14T10:00:00.000Z'
+          }
+        }
+      ];
+
+      const remoteItems: GoogleTaskItem[] = [
+        {
+          id: 'gtask-due-1',
+          title: 'Revisar slides',
+          due: '2026-12-15T00:00:00.000Z',
+          status: 'needsAction',
+          updated: '2026-12-14T10:00:00.000Z'
+        },
+        {
+          id: 'gtask-due-2',
+          title: 'Sem prazo agora',
+          due: '2026-12-16T00:00:00.000Z',
+          status: 'needsAction',
+          updated: '2026-12-14T10:00:00.000Z'
+        }
+      ];
+
+      const plan = mergeTasks(localTasks, remoteItems, LIST_ID);
+      expect(plan.toPushUpdateRemote).toHaveLength(2);
+      const u1 = plan.toPushUpdateRemote.find((u) => u.googleTaskId === 'gtask-due-1');
+      const u2 = plan.toPushUpdateRemote.find((u) => u.googleTaskId === 'gtask-due-2');
+      expect(u1?.payload.due).toBe('2026-12-18T00:00:00.000Z');
+      expect(u2?.payload.due).toBeNull();
+    });
+
+    it('importa due do Google Tasks como dueDate YYYY-MM-DD em tarefa remota nova', () => {
+      const remoteItems: GoogleTaskItem[] = [
+        {
+          id: 'gtask-from-google',
+          title: 'Dentista',
+          due: '2026-12-22T00:00:00.000Z',
+          status: 'needsAction',
+          updated: '2026-12-14T12:00:00.000Z'
+        }
+      ];
+
+      const plan = mergeTasks([], remoteItems, LIST_ID);
+      expect(plan.toUpsertLocal).toHaveLength(1);
+      expect(plan.toUpsertLocal[0].dueDate).toBe('2026-12-22');
+      expect(plan.toUpsertLocal[0].dueTime).toBeUndefined();
+    });
+
+    it('preserva dueTime local quando o Google é mais recente e mantém data (mesmo sem hora na API)', () => {
+      const localTasks: PomoTask[] = [
+        {
+          id: 'task-keep-time',
+          title: 'Estudar Tera',
+          dueDate: '2026-12-15',
+          dueTime: '19:00',
+          estimatedPomos: 3,
+          done: false,
+          createdAt: 1000,
+          updatedAt: new Date('2026-12-14T10:00:00.000Z').getTime(),
+          order: 0,
+          google: {
+            listId: LIST_ID,
+            taskId: 'gtask-keep-time',
+            updated: '2026-12-14T10:00:00.000Z'
+          }
+        }
+      ];
+
+      const remoteItems: GoogleTaskItem[] = [
+        {
+          id: 'gtask-keep-time',
+          title: 'Estudar Tera (editado no Google)',
+          due: '2026-12-16T00:00:00.000Z',
+          status: 'needsAction',
+          updated: '2026-12-14T14:00:00.000Z'
+        }
+      ];
+
+      const plan = mergeTasks(localTasks, remoteItems, LIST_ID);
+      expect(plan.toUpsertLocal).toHaveLength(1);
+      expect(plan.toUpsertLocal[0].title).toBe('Estudar Tera (editado no Google)');
+      expect(plan.toUpsertLocal[0].dueDate).toBe('2026-12-16');
+      expect(plan.toUpsertLocal[0].dueTime).toBe('19:00');
+    });
+
+    it('não perde dueTime local durante executeTasksSync após push para o Google', async () => {
+      const originalFetch = globalThis.fetch;
+      const googleTimestamp = '2026-12-14T18:00:00.000Z';
+      const localTasks: PomoTask[] = [
+        {
+          id: 'local-due-rt',
+          title: 'Estudar Tera',
+          dueDate: '2026-12-15',
+          dueTime: '19:00',
+          estimatedPomos: 2,
+          done: false,
+          createdAt: 1000,
+          updatedAt: 1000,
+          order: 0
+        }
+      ];
+
+      let sentBody: Record<string, unknown> | undefined;
+      globalThis.fetch = vi.fn().mockImplementation(async (url: string, opts?: RequestInit) => {
+        if (url.includes('/tasks?')) {
+          return { ok: true, status: 200, json: async () => ({ items: [] }) };
+        }
+        if (opts?.method === 'POST') {
+          sentBody = JSON.parse(String(opts.body));
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              id: 'gtask-due-rt',
+              title: 'Estudar Tera',
+              due: '2026-12-15T00:00:00.000Z',
+              status: 'needsAction',
+              updated: googleTimestamp
+            })
+          };
+        }
+        return { ok: false, status: 404 };
+      });
+
+      try {
+        const result = await executeTasksSync({
+          listId: LIST_ID,
+          accessToken: 'tok',
+          localTasks
+        });
+        expect(sentBody?.due).toBe('2026-12-15T00:00:00.000Z');
+        expect(result.nextTasks[0].dueDate).toBe('2026-12-15');
+        expect(result.nextTasks[0].dueTime).toBe('19:00');
+      } finally {
+        globalThis.fetch = originalFetch;
+      }
+    });
+  });
 });

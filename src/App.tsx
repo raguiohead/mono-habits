@@ -10,6 +10,7 @@ import { PrivacyPolicy, PRIVACY_UPDATED_AT } from '@/components/PrivacyPolicy';
 import { WelcomeModal } from '@/components/WelcomeModal';
 import { getAcceptedPolicyVersion, setAcceptedPolicyVersion } from '@/lib/storage';
 import { MilestoneWatcher } from '@/components/MilestoneWatcher';
+import { MonolithWatcher } from '@/components/MonolithWatcher';
 import { DayCompleteEffect } from '@/components/DayCompleteEffect';
 import { ReminderScheduler } from '@/components/ReminderScheduler';
 import { PushListener } from '@/components/PushListener';
@@ -18,10 +19,12 @@ import { CompletionQueueSync } from '@/components/CompletionQueueSync';
 import { HomeWidgetSync } from '@/components/HomeWidgetSync';
 import { DeleteConfirmModal } from '@/components/DeleteConfirmModal';
 import { BottomNav } from '@/components/BottomNav';
+import { CreateChoiceModal, type CreateSheetMode } from '@/components/CreateChoiceModal';
 import { Toast } from '@/components/Toast';
 import { UpdateNotice } from '@/components/UpdateNotice';
 import { ListConflictModal } from '@/components/ListConflictModal';
 import { SkeletonLoader } from '@/components/SkeletonLoader';
+import { consumeUrlQuickCapture, listenNativeQuickCapture } from '@/lib/quickCaptureShortcut';
 import { type Habit } from '@/types/habit';
 
 // Telas e modais carregados sob demanda: a primeira abertura baixa só o Foco
@@ -41,6 +44,8 @@ const MainContent: React.FC = () => {
 
   // Estados dos modais
   const [isHabitModalOpen, setIsHabitModalOpen] = useState(false);
+  const [createSheetMode, setCreateSheetMode] = useState<CreateSheetMode | null>(null);
+  const [pendingShortcutCapture, setPendingShortcutCapture] = useState(() => consumeUrlQuickCapture());
   // Estatística anônima (só com consentimento): qual aba foi aberta
   useEffect(() => {
     logUsage('screen_view', { tab: activeTab });
@@ -50,9 +55,30 @@ const MainContent: React.FC = () => {
   const [showWelcome, setShowWelcome] = useState(() => getAcceptedPolicyVersion() !== PRIVACY_UPDATED_AT);
   const [habitToDelete, setHabitToDelete] = useState<Habit | null>(null);
 
+  // Atalho nativo do Android ("Nova tarefa")
+  useEffect(() => {
+    return listenNativeQuickCapture(() => {
+      setPendingShortcutCapture(true);
+    });
+  }, []);
+
+  // Abre captura rápida assim que o app estiver pronto (e fora da tela de boas-vindas)
+  useEffect(() => {
+    if (pendingShortcutCapture && !showWelcome) {
+      setPendingShortcutCapture(false);
+      setIsHabitModalOpen(false);
+      setIsSettingsOpen(false);
+      setCreateSheetMode('task');
+    }
+  }, [pendingShortcutCapture, showWelcome]);
+
   const handleOpenCreateModal = () => {
     setEditingHabit(null);
     setIsHabitModalOpen(true);
+  };
+
+  const handleOpenCreateChoice = () => {
+    setCreateSheetMode('choose');
   };
 
   const handleOpenEditModal = (habit: Habit) => {
@@ -111,10 +137,19 @@ const MainContent: React.FC = () => {
       />
 
       {/* Navegação Inferior (Mobile Thumb Zone) */}
-      <BottomNav onOpenCreateModal={handleOpenCreateModal} />
+      <BottomNav onOpenCreateModal={handleOpenCreateChoice} />
 
       {/* Notificação Toast */}
       <Toast />
+
+      {/* Sheet de criação (Tarefa / Hábito) ou captura direta por atalho */}
+      {createSheetMode && (
+        <CreateChoiceModal
+          initialMode={createSheetMode}
+          onClose={() => setCreateSheetMode(null)}
+          onSelectHabit={handleOpenCreateModal}
+        />
+      )}
 
       {/* Modais */}
       <Suspense fallback={null}>
@@ -135,6 +170,7 @@ const MainContent: React.FC = () => {
       <HomeWidgetSync />
       <DayCompleteEffect />
       <MilestoneWatcher />
+      <MonolithWatcher />
       <UpdateNotice />
       <ListConflictModal />
 

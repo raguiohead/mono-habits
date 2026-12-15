@@ -1,5 +1,7 @@
 import { Capacitor } from '@capacitor/core';
 import { LocalNotifications } from '@capacitor/local-notifications';
+import { type HabitReminderItem } from './habitReminders';
+import { getScheduledHabitReminderIds, setScheduledHabitReminderIds } from './storage';
 
 export type NotifPermission = 'unsupported' | 'default' | 'granted' | 'denied';
 
@@ -160,10 +162,41 @@ const NATIVE_REMINDER_IDS = [1000, 1001, 1002, 1003, 1004, 1005, 1006];
 /** ID fixo para a notificação agendada de fim do Pomo no nativo */
 export const NATIVE_POMO_ID = 2000;
 
-// Tokens de sequência por canal (lembretes e Pomo) para evitar que um schedule com awaits
-// sobrescreva um cancel ou um novo schedule disparado logo depois.
+/** Tipo e ação nativos para o botão "Marcar como feito" dos lembretes individuais por hábito */
+export const HABIT_REMINDER_ACTION_TYPE_ID = 'HABIT_REMINDER';
+export const HABIT_REMINDER_COMPLETE_ACTION_ID = 'complete';
+
+// Tokens de sequência por canal (lembretes globais, lembretes por hábito e Pomo) para evitar que um
+// schedule com awaits sobrescreva um cancel ou um novo schedule disparado logo depois.
 let reminderSeq = 0;
+let habitReminderSeq = 0;
 let pomoSeq = 0;
+
+let habitReminderActionsReady: Promise<void> | null = null;
+
+/** Registra o tipo de ação nativo HABIT_REMINDER (botão "Marcar como feito") uma única vez */
+export function ensureNativeHabitReminderActions(): Promise<void> {
+  if (!Capacitor.isNativePlatform()) return Promise.resolve();
+  if (!habitReminderActionsReady) {
+    habitReminderActionsReady = LocalNotifications.registerActionTypes({
+      types: [
+        {
+          id: HABIT_REMINDER_ACTION_TYPE_ID,
+          actions: [
+            {
+              id: HABIT_REMINDER_COMPLETE_ACTION_ID,
+              title: 'Marcar como feito'
+            }
+          ]
+        }
+      ]
+    }).catch((err) => {
+      habitReminderActionsReady = null;
+      throw err;
+    });
+  }
+  return habitReminderActionsReady;
+}
 
 /** Revalida o estado da permissão nativa no Android (ex.: ao voltar das configurações do sistema) */
 export async function refreshNativePermission(): Promise<NotifPermission> {
@@ -240,6 +273,86 @@ export async function scheduleNativeReminders(
         isExactNotification: false
       }))
     });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Cancela apenas os lembretes individuais por hábito agendados no nativo (IDs salvos em localStorage) */
+export async function cancelNativeHabitReminders(): Promise<void> {
+  if (!Capacitor.isNativePlatform()) return;
+  habitReminderSeq += 1;
+  const ids = getScheduledHabitReminderIds();
+  if (ids.length === 0) return;
+  try {
+    await LocalNotifications.cancel({
+      notifications: ids.map((id) => ({ id }))
+    });
+    setScheduledHabitReminderIds([]);
+  } catch {
+    /* ignora falha de cancelamento */
+  }
+}
+
+/**
+ * Cancela os lembretes individuais anteriores (3000–3999) e agenda os novos no nativo.
+ * Usa alarme inexato com `allowWhileIdle: true` e ação "Marcar como feito" (`HABIT_REMINDER`).
+ */
+export async function scheduleNativeHabitReminders(items: HabitReminderItem[]): Promise<boolean> {
+  if (!Capacitor.isNativePlatform()) return false;
+  const seq = ++habitReminderSeq;
+  const prevIds = getScheduledHabitReminderIds();
+  if (prevIds.length > 0) {
+    try {
+      await LocalNotifications.cancel({
+        notifications: prevIds.map((id) => ({ id }))
+      });
+      setScheduledHabitReminderIds([]);
+    } catch {
+      /* ignora falha de cancelamento */
+    }
+  }
+  if (seq !== habitReminderSeq) return false;
+  if (items.length === 0) return true;
+  try {
+    try {
+      const res = await LocalNotifications.checkPermissions();
+      nativePermission = mapNativePermission(res.display);
+    } catch {
+      /* mantém o cache */
+    }
+    if (seq !== habitReminderSeq || nativePermission !== 'granted') return false;
+    await ensureNativeChannel();
+    await ensureNativeHabitReminderActions();
+    if (seq !== habitReminderSeq) return false;
+    await LocalNotifications.schedule({
+      notifications: items.map((it) => ({
+        id: it.id,
+        title: it.title,
+        body: it.body,
+        channelId: NATIVE_CHANNEL_ID,
+        actionTypeId: HABIT_REMINDER_ACTION_TYPE_ID,
+        autoCancel: true,
+        extra: {
+          habitId: it.habitId,
+          dateKey: it.dateKey
+        },
+        schedule: { at: it.at, allowWhileIdle: true },
+        isExactNotification: false
+      }))
+    });
+    if (seq !== habitReminderSeq) {
+      try {
+        await LocalNotifications.cancel({
+          notifications: items.map((it) => ({ id: it.id }))
+        });
+      } catch {
+        /* ignora */
+      }
+      return false;
+    }
+    setScheduledHabitReminderIds(items.map((it) => it.id));
     return true;
   } catch {
     return false;

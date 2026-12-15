@@ -19,4 +19,7 @@
     <string name="widget_progress_slash">%1$d/%2$d</string>
     <string name="widget_pending_one">1 pendente</string>
     <string name="widget_pending_many">%1$d pendentes</string>
+
+    <string name="shortcut_quick_capture_short">Nova tarefa</string>
+    <string name="shortcut_quick_capture_long">Nova tarefa</string>
 </resources>

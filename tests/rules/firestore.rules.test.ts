@@ -878,4 +878,230 @@ describe('A2 — Regras de Segurança do Firestore (firestore.rules)', () => {
     await assertFails(deleteDoc(otherPrefRef));
     await assertFails(deleteDoc(unauthPrefRef));
   });
+
+  it('valida dueDate e dueTime opcionais nas tarefas (aceita válidos e rejeita formatos inválidos ou dueTime sem dueDate)', async () => {
+    const db = testEnv.authenticatedContext(OWNER_UID).firestore();
+    const baseTask = {
+      id: 'task-due-valid',
+      title: 'Estudar Tera',
+      estimatedPomos: 2,
+      done: false,
+      createdAt: 1760000000000,
+      updatedAt: 1760000000000,
+      order: 0
+    };
+
+    // Válidos: só dueDate, e dueDate + dueTime
+    await assertSucceeds(
+      setDoc(doc(db, subDocPath(OWNER_UID, 'tasks', 'task-due-date-only')), {
+        ...baseTask,
+        id: 'task-due-date-only',
+        dueDate: '2026-12-15'
+      })
+    );
+    await assertSucceeds(
+      setDoc(doc(db, subDocPath(OWNER_UID, 'tasks', 'task-due-valid')), {
+        ...baseTask,
+        dueDate: '2026-12-15',
+        dueTime: '19:00'
+      })
+    );
+
+    // Inválidos: dueDate malformado
+    await assertFails(
+      setDoc(doc(db, subDocPath(OWNER_UID, 'tasks', 'task-bad-date')), {
+        ...baseTask,
+        id: 'task-bad-date',
+        dueDate: '15/12/2026'
+      })
+    );
+    await assertFails(
+      setDoc(doc(db, subDocPath(OWNER_UID, 'tasks', 'task-bad-date-2')), {
+        ...baseTask,
+        id: 'task-bad-date-2',
+        dueDate: '2026-12-5'
+      })
+    );
+
+    // Inválidos: dueTime malformado
+    await assertFails(
+      setDoc(doc(db, subDocPath(OWNER_UID, 'tasks', 'task-bad-time')), {
+        ...baseTask,
+        id: 'task-bad-time',
+        dueDate: '2026-12-15',
+        dueTime: '25:00'
+      })
+    );
+    await assertFails(
+      setDoc(doc(db, subDocPath(OWNER_UID, 'tasks', 'task-bad-time-2')), {
+        ...baseTask,
+        id: 'task-bad-time-2',
+        dueDate: '2026-12-15',
+        dueTime: '9:00'
+      })
+    );
+
+    // Inválido: dueTime sem dueDate
+    await assertFails(
+      setDoc(doc(db, subDocPath(OWNER_UID, 'tasks', 'task-time-no-date')), {
+        ...baseTask,
+        id: 'task-time-no-date',
+        dueTime: '19:00'
+      })
+    );
+  });
+
+  it('valida amountGoal em habits e CRUD/segurança da subcoleção progress', async () => {
+    const ownerDb = testEnv.authenticatedContext(OWNER_UID).firestore();
+    const otherDb = testEnv.authenticatedContext(OTHER_UID).firestore();
+    const unauthDb = testEnv.unauthenticatedContext().firestore();
+
+    // 1. Hábitos com amountGoal válido (count com unit/step e minutes)
+    const countHabit: Habit = {
+      ...DEFAULT_HABITS[0],
+      id: 'habit-amount-count',
+      amountGoal: { type: 'count', target: 8, unit: 'copos', step: 1 }
+    };
+    const minutesHabit: Habit = {
+      ...DEFAULT_HABITS[0],
+      id: 'habit-amount-minutes',
+      amountGoal: { type: 'minutes', target: 30 }
+    };
+    await assertSucceeds(setDoc(doc(ownerDb, subDocPath(OWNER_UID, 'habits', countHabit.id)), countHabit));
+    await assertSucceeds(setDoc(doc(ownerDb, subDocPath(OWNER_UID, 'habits', minutesHabit.id)), minutesHabit));
+
+    // 2. amountGoal inválido (tipo, target fora do limite, unit > 12, step fora do limite, campo extra)
+    await assertFails(
+      setDoc(doc(ownerDb, subDocPath(OWNER_UID, 'habits', 'habit-bad-type')), {
+        ...DEFAULT_HABITS[0],
+        id: 'habit-bad-type',
+        amountGoal: { type: 'hours', target: 2 }
+      })
+    );
+    await assertFails(
+      setDoc(doc(ownerDb, subDocPath(OWNER_UID, 'habits', 'habit-bad-target-low')), {
+        ...DEFAULT_HABITS[0],
+        id: 'habit-bad-target-low',
+        amountGoal: { type: 'count', target: 0 }
+      })
+    );
+    await assertFails(
+      setDoc(doc(ownerDb, subDocPath(OWNER_UID, 'habits', 'habit-bad-target-high')), {
+        ...DEFAULT_HABITS[0],
+        id: 'habit-bad-target-high',
+        amountGoal: { type: 'count', target: 1001 }
+      })
+    );
+    await assertFails(
+      setDoc(doc(ownerDb, subDocPath(OWNER_UID, 'habits', 'habit-bad-unit')), {
+        ...DEFAULT_HABITS[0],
+        id: 'habit-bad-unit',
+        amountGoal: { type: 'count', target: 8, unit: 'u'.repeat(13) }
+      })
+    );
+    await assertFails(
+      setDoc(doc(ownerDb, subDocPath(OWNER_UID, 'habits', 'habit-bad-step')), {
+        ...DEFAULT_HABITS[0],
+        id: 'habit-bad-step',
+        amountGoal: { type: 'minutes', target: 30, step: 101 }
+      })
+    );
+    await assertFails(
+      setDoc(doc(ownerDb, subDocPath(OWNER_UID, 'habits', 'habit-bad-extra')), {
+        ...DEFAULT_HABITS[0],
+        id: 'habit-bad-extra',
+        amountGoal: { type: 'count', target: 8, extra: true }
+      })
+    );
+
+    // 3. Documento progress válido (create, read, update, delete)
+    const dateKey = '2026-10-19';
+    const progressRef = doc(ownerDb, subDocPath(OWNER_UID, 'progress', dateKey));
+    await assertSucceeds(
+      setDoc(progressRef, {
+        date: dateKey,
+        values: { 'habit-amount-count': 3, 'habit-amount-minutes': 20 },
+        updatedAt: Date.now()
+      })
+    );
+    await assertSucceeds(getDoc(progressRef));
+    await assertSucceeds(
+      setDoc(progressRef, {
+        date: dateKey,
+        values: { 'habit-amount-count': 8 },
+        updatedAt: Date.now()
+      })
+    );
+
+    // 4. Nega acesso a progress por outro usuário ou sem autenticação
+    const otherProgressRef = doc(otherDb, subDocPath(OWNER_UID, 'progress', dateKey));
+    const unauthProgressRef = doc(unauthDb, subDocPath(OWNER_UID, 'progress', dateKey));
+    await assertFails(getDoc(otherProgressRef));
+    await assertFails(getDoc(unauthProgressRef));
+    await assertFails(setDoc(otherProgressRef, { date: dateKey, values: { a: 1 }, updatedAt: 1000 }));
+    await assertFails(deleteDoc(otherProgressRef));
+    await assertFails(deleteDoc(unauthProgressRef));
+
+    await assertSucceeds(deleteDoc(progressRef));
+
+    // 5. Nega progress com campo extra, date divergente, values inválido ou > 200 itens
+    await assertFails(
+      setDoc(progressRef, {
+        date: dateKey,
+        values: { 'habit-amount-count': 3 },
+        updatedAt: Date.now(),
+        extraField: 'proibido'
+      })
+    );
+    await assertFails(
+      setDoc(progressRef, {
+        date: '2026-10-20',
+        values: { 'habit-amount-count': 3 }
+      })
+    );
+    await assertFails(
+      setDoc(progressRef, {
+        date: dateKey,
+        values: ['habit-amount-count']
+      })
+    );
+    const tooMany: Record<string, number> = {};
+    for (let i = 0; i < 201; i++) tooMany[`h-${i}`] = 1;
+    await assertFails(
+      setDoc(progressRef, {
+        date: dateKey,
+        values: tooMany
+      })
+    );
+  });
+
+  it('valida reminderTime em hábitos (aceita HH:MM válido; recusa horário inválido e tipo numérico)', async () => {
+    const db = testEnv.authenticatedContext(OWNER_UID).firestore();
+    const ref = doc(db, subDocPath(OWNER_UID, 'habits', 'habit-reminder-1'));
+
+    await assertSucceeds(
+      setDoc(ref, {
+        ...DEFAULT_HABITS[0],
+        id: 'habit-reminder-1',
+        reminderTime: '18:00'
+      })
+    );
+    await assertSucceeds(updateDoc(ref, { reminderTime: '00:00' }));
+    await assertSucceeds(updateDoc(ref, { reminderTime: '23:59' }));
+
+    await assertFails(
+      setDoc(doc(db, subDocPath(OWNER_UID, 'habits', 'habit-reminder-bad-hour')), {
+        ...DEFAULT_HABITS[0],
+        id: 'habit-reminder-bad-hour',
+        reminderTime: '25:00'
+      })
+    );
+    await assertFails(
+      setDoc(doc(db, subDocPath(OWNER_UID, 'habits', 'habit-reminder-num')), {
+        ...DEFAULT_HABITS[0],
+        id: 'habit-reminder-num',
+        reminderTime: 1800
+      })
+    );
+  });
 });
