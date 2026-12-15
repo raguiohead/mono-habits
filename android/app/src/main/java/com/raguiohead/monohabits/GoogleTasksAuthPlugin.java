@@ -7,6 +7,7 @@ import androidx.activity.result.ActivityResult;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.IntentSenderRequest;
 import androidx.activity.result.contract.ActivityResultContracts;
+import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -18,8 +19,10 @@ import com.google.android.gms.auth.api.identity.AuthorizationResult;
 import com.google.android.gms.auth.api.identity.Identity;
 import com.google.android.gms.common.api.ApiException;
 import com.google.android.gms.common.api.Scope;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import org.json.JSONException;
 
 @CapacitorPlugin(name = "GoogleTasksAuth")
 public class GoogleTasksAuthPlugin extends Plugin {
@@ -52,7 +55,7 @@ public class GoogleTasksAuthPlugin extends Plugin {
             return;
         }
 
-        List<Scope> requestedScopes = Collections.singletonList(new Scope(TASKS_SCOPE));
+        List<Scope> requestedScopes = extractScopes(call);
 
         AuthorizationRequest authorizationRequest = AuthorizationRequest.builder()
             .setRequestedScopes(requestedScopes)
@@ -123,6 +126,27 @@ public class GoogleTasksAuthPlugin extends Plugin {
                     );
                 }
             });
+    }
+
+    private List<Scope> extractScopes(PluginCall call) {
+        JSArray scopesArray = call.getArray("scopes");
+        if (scopesArray == null || scopesArray.length() == 0) {
+            return Collections.singletonList(new Scope(TASKS_SCOPE));
+        }
+
+        List<Scope> scopes = new ArrayList<>();
+        for (int i = 0; i < scopesArray.length(); i++) {
+            try {
+                String raw = scopesArray.getString(i);
+                if (raw != null && !raw.trim().isEmpty()) {
+                    scopes.add(new Scope(raw.trim()));
+                }
+            } catch (JSONException ignored) {
+                // Ignora entradas não-string na lista de escopos
+            }
+        }
+
+        return scopes.isEmpty() ? Collections.singletonList(new Scope(TASKS_SCOPE)) : scopes;
     }
 
     private void handleActivityResult(ActivityResult result) {

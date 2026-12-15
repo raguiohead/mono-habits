@@ -19,16 +19,25 @@ vi.mock('@capacitor/core', async (importOriginal) => {
 
 import { Capacitor } from '@capacitor/core';
 import {
+  getGoogleToken,
   getTasksToken,
+  getCalendarToken,
+  hasValidGoogleToken,
   hasValidTasksToken,
+  hasValidCalendarToken,
+  clearGoogleToken,
   clearTasksToken,
+  clearCalendarToken,
   classifyGoogleTasksError,
-  canSyncInBackground
+  formatGoogleCalendarError,
+  canSyncInBackground,
+  TASKS_SCOPE,
+  CALENDAR_READONLY_SCOPE
 } from '@/lib/googleTasksAuth';
 
 describe('googleTasksAuth token flow', () => {
   beforeEach(() => {
-    clearTasksToken();
+    clearGoogleToken();
     vi.restoreAllMocks();
     mockAuthorize.mockReset();
     (globalThis as any).window = globalThis;
@@ -175,5 +184,101 @@ describe('canSyncInBackground', () => {
     vi.spyOn(Capacitor, 'isNativePlatform').mockReturnValue(false);
     expect(hasValidTasksToken()).toBe(false);
     expect(canSyncInBackground()).toBe(false);
+  });
+});
+
+describe('getGoogleToken com cache isolado por escopo', () => {
+  beforeEach(() => {
+    clearGoogleToken();
+    vi.restoreAllMocks();
+    mockAuthorize.mockReset();
+    (globalThis as any).window = globalThis;
+  });
+
+  it('mantém tokens separados para Tasks e Calendar no Android sem misturar cache', async () => {
+    vi.spyOn(Capacitor, 'isNativePlatform').mockReturnValue(true);
+
+    mockAuthorize
+      .mockResolvedValueOnce({ accessToken: 'token-tasks-1' })
+      .mockResolvedValueOnce({ accessToken: 'token-calendar-1' });
+
+    const tasksToken = await getTasksToken({ interactive: false });
+    const calendarToken = await getCalendarToken({ interactive: true });
+
+    expect(tasksToken).toBe('token-tasks-1');
+    expect(calendarToken).toBe('token-calendar-1');
+    expect(mockAuthorize).toHaveBeenNthCalledWith(1, { interactive: false });
+    expect(mockAuthorize).toHaveBeenNthCalledWith(2, {
+      interactive: true,
+      scopes: [CALENDAR_READONLY_SCOPE]
+    });
+
+    // Reutiliza o cache correto para cada escopo
+    expect(await getTasksToken({ interactive: false })).toBe('token-tasks-1');
+    expect(await getCalendarToken({ interactive: false })).toBe('token-calendar-1');
+    expect(mockAuthorize).toHaveBeenCalledTimes(2);
+
+    // Limpar só o token da agenda não afeta o token do Tasks
+    clearCalendarToken();
+    expect(hasValidCalendarToken()).toBe(false);
+    expect(hasValidTasksToken()).toBe(true);
+    expect(await getTasksToken({ interactive: false })).toBe('token-tasks-1');
+    expect(mockAuthorize).toHaveBeenCalledTimes(2);
+  });
+
+  it('normaliza a ordem dos escopos na chave de cache', async () => {
+    vi.spyOn(Capacitor, 'isNativePlatform').mockReturnValue(true);
+    mockAuthorize.mockResolvedValueOnce({ accessToken: 'token-combo' });
+
+    const t1 = await getGoogleToken({
+      scopes: [CALENDAR_READONLY_SCOPE, TASKS_SCOPE],
+      interactive: true
+    });
+    const t2 = await getGoogleToken({
+      scopes: [TASKS_SCOPE, CALENDAR_READONLY_SCOPE],
+      interactive: false
+    });
+
+    expect(t1).toBe('token-combo');
+    expect(t2).toBe('token-combo');
+    expect(hasValidGoogleToken([TASKS_SCOPE, CALENDAR_READONLY_SCOPE])).toBe(true);
+    expect(mockAuthorize).toHaveBeenCalledTimes(1);
+  });
+
+  it('na web solicita cada escopo separadamente via GIS sem sobrescrever o outro', async () => {
+    vi.spyOn(Capacitor, 'isNativePlatform').mockReturnValue(false);
+    const requestedScopes: string[] = [];
+
+    (globalThis as any).google = {
+      accounts: {
+        oauth2: {
+          initTokenClient: vi.fn().mockImplementation((config) => {
+            requestedScopes.push(config.scope);
+            return {
+              requestAccessToken: () => {
+                const token = config.scope.includes('calendar') ? 'web-cal-token' : 'web-tasks-token';
+                config.callback({ access_token: token, expires_in: 3600 });
+              }
+            };
+          })
+        }
+      }
+    };
+
+    const tTasks = await getTasksToken({ interactive: true });
+    const tCal = await getCalendarToken({ interactive: true });
+
+    expect(tTasks).toBe('web-tasks-token');
+    expect(tCal).toBe('web-cal-token');
+    expect(requestedScopes).toEqual([TASKS_SCOPE, CALENDAR_READONLY_SCOPE]);
+    expect(await getTasksToken({ interactive: false })).toBe('web-tasks-token');
+    expect(await getCalendarToken({ interactive: false })).toBe('web-cal-token');
+  });
+
+  it('formatGoogleCalendarError classifica erros no mesmo padrão do Google Tasks', () => {
+    expect(formatGoogleCalendarError({ code: '16', message: 'User canceled' })).toBeNull();
+    expect(formatGoogleCalendarError(new Error('Erro (403) SERVICE_DISABLED'))).toMatch(/Google Agenda está desativada/i);
+    expect(formatGoogleCalendarError(new Error('access_denied'))).toMatch(/Permissão para ler o Google Agenda/i);
+    expect(formatGoogleCalendarError(new Error('Failed to fetch'))).toMatch(/Sem conexão/i);
   });
 });
