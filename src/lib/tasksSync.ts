@@ -1,4 +1,5 @@
 import { type PomoTask } from '@/types/habit';
+import { isValidTaskDate } from './tasks';
 import {
   type GoogleTaskItem,
   listTasks,
@@ -6,6 +7,14 @@ import {
   patchTask,
   deleteTask as apiDeleteTask
 } from './googleTasksApi';
+
+const toGoogleDue = (dueDate: string): string => `${dueDate}T00:00:00.000Z`;
+
+const fromGoogleDue = (due?: string): string | undefined => {
+  if (typeof due !== 'string' || due.length < 10) return undefined;
+  const candidate = due.slice(0, 10);
+  return isValidTaskDate(candidate) ? candidate : undefined;
+};
 
 export interface SyncPlan {
   /** Tarefas a serem inseridas ou atualizadas no armazenamento local */
@@ -18,6 +27,7 @@ export interface SyncPlan {
     payload: {
       title: string;
       notes?: string;
+      due?: string;
       status: 'needsAction' | 'completed';
       completed?: string;
     };
@@ -29,6 +39,7 @@ export interface SyncPlan {
     payload: {
       title?: string;
       notes?: string | null;
+      due?: string | null;
       status?: 'needsAction' | 'completed';
       completed?: string | null;
     };
@@ -82,6 +93,7 @@ export function mergeTasks(
           payload: {
             title: local.title,
             ...(local.notes ? { notes: local.notes } : {}),
+            ...(local.dueDate ? { due: toGoogleDue(local.dueDate) } : {}),
             status: local.done ? 'completed' : 'needsAction',
             ...(local.done && local.doneAt ? { completed: new Date(local.doneAt).toISOString() } : {})
           }
@@ -147,14 +159,24 @@ export function mergeTasks(
 
     // Diferença mínima de 500 ms para evitar roundtrips desnecessários
     if (remoteUpdated > localUpdated + 500) {
-      // Google é mais recente -> atualiza local preservando estimatedPomos, order e createdAt
+      // Google é mais recente -> atualiza local preservando estimatedPomos, order, createdAt e dueTime
       const remoteDone = remote.status === 'completed';
       const cleanRemoteNotes = remote.notes?.trim();
-      const { notes: _prevNotes, doneAt: _prevDoneAt, ...baseLocal } = local;
+      const remoteDueDate = fromGoogleDue(remote.due);
+      const preservedDueTime = remoteDueDate && local.dueTime ? local.dueTime : undefined;
+      const {
+        notes: _prevNotes,
+        doneAt: _prevDoneAt,
+        dueDate: _prevDueDate,
+        dueTime: _prevDueTime,
+        ...baseLocal
+      } = local;
       const updatedLocal: PomoTask = {
         ...baseLocal,
         title: remote.title || local.title,
         ...(cleanRemoteNotes ? { notes: cleanRemoteNotes } : {}),
+        ...(remoteDueDate ? { dueDate: remoteDueDate } : {}),
+        ...(preservedDueTime ? { dueTime: preservedDueTime } : {}),
         done: remoteDone,
         ...(remoteDone
           ? {
@@ -179,6 +201,7 @@ export function mergeTasks(
         payload: {
           title: local.title,
           notes: local.notes || null,
+          due: local.dueDate ? toGoogleDue(local.dueDate) : null,
           status: local.done ? 'completed' : 'needsAction',
           completed: local.done
             ? local.doneAt
@@ -200,6 +223,7 @@ export function mergeTasks(
     const remoteUpdated = new Date(remote.updated).getTime() || Date.now();
     const remoteDone = remote.status === 'completed';
     const cleanRemoteNotes = remote.notes?.trim();
+    const remoteDueDate = fromGoogleDue(remote.due);
 
     // Tarefas criadas no Google entram com estimatedPomos = 1
     const newLocal: PomoTask = {
@@ -208,6 +232,7 @@ export function mergeTasks(
       estimatedPomos: 1,
       done: remoteDone,
       ...(cleanRemoteNotes ? { notes: cleanRemoteNotes } : {}),
+      ...(remoteDueDate ? { dueDate: remoteDueDate } : {}),
       ...(remoteDone
         ? {
             doneAt: remote.completed
@@ -349,6 +374,8 @@ export async function executeTasksSync(opts: {
 export function isTaskChanged(a: PomoTask, b: PomoTask): boolean {
   if (a.title !== b.title) return true;
   if ((a.notes || undefined) !== (b.notes || undefined)) return true;
+  if ((a.dueDate || undefined) !== (b.dueDate || undefined)) return true;
+  if ((a.dueTime || undefined) !== (b.dueTime || undefined)) return true;
   if (a.done !== b.done) return true;
   if (a.doneAt !== b.doneAt) return true;
   if (Boolean(a.deleted) !== Boolean(b.deleted)) return true;

@@ -85,6 +85,8 @@ export interface PomoTask {
   id: string; // 'task-<ts>'
   title: string; // 1..200
   notes?: string; // <= 1000
+  dueDate?: string; // 'YYYY-MM-DD'
+  dueTime?: string; // 'HH:MM' (só com dueDate)
   estimatedPomos: number; // 1..12 (reusar limites de pomoGoals)
   done: boolean;
   doneAt?: number;

@@ -1,10 +1,27 @@
 import { type PomoSession, type PomoTask } from '@/types/habit';
+import { DAYS_SHORT, addDays, parseDateKey, toDateKey } from './dateUtils';
 
 export const MIN_TASK_POMOS = 1;
 export const MAX_TASK_POMOS = 12;
 export const DEFAULT_TASK_POMOS = 2;
 export const MAX_TASK_TITLE_LENGTH = 200;
 export const MAX_TASK_NOTES_LENGTH = 1000;
+
+const DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
+const TIME_KEY_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+/** Valida formato YYYY-MM-DD e garante que é uma data real do calendário */
+export function isValidTaskDate(value: unknown): value is string {
+  if (typeof value !== 'string' || !DATE_KEY_RE.test(value)) return false;
+  const [y, m, d] = value.split('-').map(Number);
+  const dt = new Date(y, m - 1, d);
+  return dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d;
+}
+
+/** Valida horário no formato HH:MM (00:00..23:59) */
+export function isValidTaskTime(value: unknown): value is string {
+  return typeof value === 'string' && TIME_KEY_RE.test(value);
+}
 
 export interface TaskProgress {
   /** Quantidade de sessões de foco concluídas para esta tarefa */
@@ -44,16 +61,93 @@ export function taskProgress(task: PomoTask, sessions: PomoSession[]): TaskProgr
 }
 
 /**
+ * Verifica se uma tarefa ativa com prazo está atrasada em relação a `now`.
+ */
+export function isTaskOverdue(
+  task: Pick<PomoTask, 'dueDate' | 'dueTime' | 'done'>,
+  now: Date = new Date()
+): boolean {
+  if (task.done || !task.dueDate || !isValidTaskDate(task.dueDate)) return false;
+  const todayKey = toDateKey(now);
+  if (task.dueDate < todayKey) return true;
+  if (task.dueDate > todayKey) return false;
+  if (task.dueTime && isValidTaskTime(task.dueTime)) {
+    const nowTime = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    return task.dueTime < nowTime;
+  }
+  return false;
+}
+
+/**
+ * Formata data e hora da tarefa para exibição em JetBrains Mono caixa alta
+ * (ex.: "HOJE · 19:00", "AMANHÃ · 09:00", "QUA 18/12").
+ */
+export function formatTaskDue(
+  dueDate: string,
+  dueTime?: string,
+  now: Date = new Date()
+): string {
+  const todayKey = toDateKey(now);
+  const tomorrowKey = toDateKey(addDays(now, 1));
+  const yesterdayKey = toDateKey(addDays(now, -1));
+
+  let datePart: string;
+  if (dueDate === todayKey) {
+    datePart = 'HOJE';
+  } else if (dueDate === tomorrowKey) {
+    datePart = 'AMANHÃ';
+  } else if (dueDate === yesterdayKey) {
+    datePart = 'ONTEM';
+  } else {
+    const dt = parseDateKey(dueDate);
+    const dayName = DAYS_SHORT[dt.getDay()].toUpperCase();
+    const dd = String(dt.getDate()).padStart(2, '0');
+    const mm = String(dt.getMonth() + 1).padStart(2, '0');
+    datePart =
+      dt.getFullYear() === now.getFullYear()
+        ? `${dayName} ${dd}/${mm}`
+        : `${dayName} ${dd}/${mm}/${dt.getFullYear()}`;
+  }
+
+  return dueTime && isValidTaskTime(dueTime) ? `${datePart} · ${dueTime}` : datePart;
+}
+
+/**
+ * Ordena tarefas ativas: atrasadas e de hoje primeiro, depois por data/hora,
+ * depois pela ordem manual atual (e data de criação como desempate).
+ */
+export function sortActiveTasks(tasks: PomoTask[], _todayKey?: string): PomoTask[] {
+  return [...tasks].sort((a, b) => {
+    const aHasDate = Boolean(a.dueDate);
+    const bHasDate = Boolean(b.dueDate);
+
+    if (aHasDate && !bHasDate) return -1;
+    if (!aHasDate && bHasDate) return 1;
+
+    if (aHasDate && bHasDate) {
+      if (a.dueDate! !== b.dueDate!) {
+        return a.dueDate!.localeCompare(b.dueDate!);
+      }
+      const aHasTime = Boolean(a.dueTime);
+      const bHasTime = Boolean(b.dueTime);
+      if (aHasTime && !bHasTime) return -1;
+      if (!aHasTime && bHasTime) return 1;
+      if (aHasTime && bHasTime && a.dueTime! !== b.dueTime!) {
+        return a.dueTime!.localeCompare(b.dueTime!);
+      }
+    }
+
+    if (a.order !== b.order) return a.order - b.order;
+    return a.createdAt - b.createdAt;
+  });
+}
+
+/**
  * Retorna as tarefas ativas disponíveis para vincular ao timer Pomo:
- * não concluídas, não deletadas, ordenadas por ordem manual crescente.
+ * não concluídas, não deletadas, ordenadas por prazo e ordem manual crescente.
  */
 export function getLinkableTasks(tasks: PomoTask[]): PomoTask[] {
-  return tasks
-    .filter((t) => !t.done && !t.deleted)
-    .sort((a, b) => {
-      if (a.order !== b.order) return a.order - b.order;
-      return a.createdAt - b.createdAt;
-    });
+  return sortActiveTasks(tasks.filter((t) => !t.done && !t.deleted));
 }
 
 /**
@@ -72,6 +166,8 @@ export function normalizeTask(raw: unknown): PomoTask | null {
     typeof r.notes === 'string' && r.notes.trim()
       ? r.notes.trim().slice(0, MAX_TASK_NOTES_LENGTH)
       : undefined;
+  const dueDate = isValidTaskDate(r.dueDate) ? r.dueDate : undefined;
+  const dueTime = dueDate && isValidTaskTime(r.dueTime) ? r.dueTime : undefined;
 
   const estimatedPomos = clampPomos(typeof r.estimatedPomos === 'number' ? r.estimatedPomos : DEFAULT_TASK_POMOS);
   const done = Boolean(r.done);
@@ -111,6 +207,8 @@ export function normalizeTask(raw: unknown): PomoTask | null {
     updatedAt,
     order,
     ...(notes ? { notes } : {}),
+    ...(dueDate ? { dueDate } : {}),
+    ...(dueTime ? { dueTime } : {}),
     ...(doneAt !== undefined ? { doneAt } : {}),
     ...(deleted ? { deleted: true } : {}),
     ...(google ? { google } : {})
@@ -127,11 +225,15 @@ export function createPomoTask(params: {
   estimatedPomos?: number;
   notes?: string;
   order?: number;
+  dueDate?: string;
+  dueTime?: string;
 }): PomoTask {
   const now = Date.now();
   const id = `task-${now}-${Math.random().toString(36).slice(2, 7)}`;
   const title = params.title.trim().slice(0, MAX_TASK_TITLE_LENGTH);
   const notes = params.notes?.trim() ? params.notes.trim().slice(0, MAX_TASK_NOTES_LENGTH) : undefined;
+  const dueDate = isValidTaskDate(params.dueDate) ? params.dueDate : undefined;
+  const dueTime = dueDate && isValidTaskTime(params.dueTime) ? params.dueTime : undefined;
   const estimatedPomos = clampPomos(params.estimatedPomos ?? DEFAULT_TASK_POMOS);
 
   return {
@@ -142,7 +244,9 @@ export function createPomoTask(params: {
     createdAt: now,
     updatedAt: now,
     order: params.order ?? 0,
-    ...(notes ? { notes } : {})
+    ...(notes ? { notes } : {}),
+    ...(dueDate ? { dueDate } : {}),
+    ...(dueTime ? { dueTime } : {})
   };
 }
 

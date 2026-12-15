@@ -46,6 +46,7 @@ O **MONO // HABITS** foi desenhado com um princípio radical: **eliminar o ruíd
    - Timer Pomodoro integrado com contagem regressiva, ciclos de foco e pausas configuráveis.
    - Associação de metas diárias de pomodoros a hábitos específicos ou ao foco geral.
    - Lista de Tarefas integrada (`PomoTasks`): cadastro de tarefas pontuais com estimativa de pomodoros, vinculação ao ciclo de foco ativo e confirmação ao atingir as sessões planejadas.
+   - Captura rápida de tarefas em linguagem natural: criação em uma linha entendendo datas, horários e pomos com chips descartáveis, ordenação por prazo (atrasadas e hoje primeiro) e atalho "Nova tarefa" no ícone do app (PWA e Android).
    - Sincronização bidirecional com Google Tasks (Beta): integração opcional via OAuth 2.0 (web e plugin nativo Android) para sincronizar tarefas do Pomo com uma lista do Google Tasks, com preferência de lista sincronizada por conta no Firestore e confirmação segura ao alternar listas entre aparelhos (`ListConflictModal`).
    - Avisos sonoros/táteis e notificações de conclusão de ciclo.
 4. **Lembretes Locais & Notificações:**

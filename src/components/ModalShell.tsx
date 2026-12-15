@@ -32,7 +32,9 @@ export const ModalShell: React.FC<ModalShellProps> = ({
           'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'
         ) ?? []
       );
-    focusables()[0]?.focus();
+    if (!panel?.contains(document.activeElement)) {
+      focusables()[0]?.focus();
+    }
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {

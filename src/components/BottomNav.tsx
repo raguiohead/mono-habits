@@ -43,7 +43,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({ onOpenCreateModal }) => {
           type="button"
           onClick={onOpenCreateModal}
           className="w-12 h-12 rounded-2xl bg-zinc-950 text-zinc-50 dark:bg-zinc-50 dark:text-zinc-950 shadow-lg flex items-center justify-center hover:scale-105 active:scale-95 transition-all border border-zinc-800 dark:border-zinc-200"
-          aria-label="Criar novo hábito"
+          aria-label="Criar"
         >
           <Plus className="w-6 h-6 stroke-[2.5]" />
         </button>
