@@ -11,6 +11,12 @@ import { withSanitizedCover } from './covers';
 import { withSanitizedReminderTime } from './habitReminders';
 import { pruneDismissals, type GoalDismissals } from './pomoGoals';
 import { normalizeTask } from './tasks';
+import {
+  sanitizeCalendarEvents,
+  sanitizeCalendarIds,
+  type GoogleCalendarEvent,
+  type GoogleCalendarSummary
+} from './googleCalendarApi';
 
 const HABITS_STORAGE_KEY = 'mono_habits_data_v1';
 const LOGS_STORAGE_KEY = 'mono_habits_logs_v1';
@@ -31,6 +37,7 @@ const SLIPS_STORAGE_KEY = 'mono_habits_slips_v1';
 const LOCK_STORAGE_KEY = 'mono_habits_lock_v1';
 const LAST_SYNCED_UID_KEY = 'mono_habits_last_uid_v1';
 const TASKS_STORAGE_KEY = 'mono_habits_tasks_v1';
+const CALENDAR_STORAGE_KEY = 'mono_habits_calendar_v1';
 
 export const DEFAULT_HABITS: Habit[] = [
   {
@@ -585,6 +592,7 @@ export function clearLocalAccountData(): void {
       GRACES_STORAGE_KEY,
       SLIPS_STORAGE_KEY,
       TASKS_STORAGE_KEY,
+      CALENDAR_STORAGE_KEY,
       POMO_SESSIONS_KEY,
       REMINDER_SENT_KEY,
       REMINDER_SCHEDULED_TODAY_KEY,
@@ -659,6 +667,7 @@ export function clearLocalUserData(): void {
       SLIPS_STORAGE_KEY,
       LOCK_STORAGE_KEY, // "apagar dados deste dispositivo" também remove o bloqueio (saída para quem esqueceu o PIN)
       TASKS_STORAGE_KEY,
+      CALENDAR_STORAGE_KEY,
       POMO_SESSIONS_KEY,
       POMO_SETTINGS_KEY,
       POMO_TIMER_KEY,
@@ -692,5 +701,126 @@ export function setAcceptedPolicyVersion(version: string): void {
     localStorage.setItem(WELCOME_KEY, version);
   } catch {
     /* sem armazenamento: o aviso reaparece na próxima abertura */
+  }
+}
+
+// ---------- Google Agenda (preferências e cache local do dia de hoje) ----------
+
+export interface StoredCalendarTodayCache {
+  dateKey: string;
+  events: GoogleCalendarEvent[];
+  fetchedAt: number;
+}
+
+export interface StoredCalendarState {
+  enabled: boolean;
+  calendarIds: string[];
+  calendars?: GoogleCalendarSummary[];
+  updatedAt: number;
+  lastSyncAt?: number;
+  todayCache?: StoredCalendarTodayCache;
+}
+
+const DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function sanitizeCalendarsList(raw: unknown): GoogleCalendarSummary[] {
+  if (!Array.isArray(raw)) return [];
+  const out: GoogleCalendarSummary[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const r = item as Record<string, unknown>;
+    if (typeof r.id !== 'string' || !r.id.trim() || typeof r.summary !== 'string' || !r.summary.trim()) {
+      continue;
+    }
+    out.push({
+      id: r.id.trim(),
+      summary: r.summary.trim(),
+      ...(typeof r.description === 'string' && r.description.trim() ? { description: r.description.trim() } : {}),
+      ...(r.primary === true ? { primary: true } : {}),
+      ...(r.selected === true ? { selected: true } : {}),
+      ...(typeof r.accessRole === 'string' ? { accessRole: r.accessRole } : {})
+    });
+  }
+  return out;
+}
+
+export function loadCalendarState(): StoredCalendarState | null {
+  try {
+    const raw = localStorage.getItem(CALENDAR_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return null;
+    const p = parsed as Record<string, unknown>;
+    const enabled = Boolean(p.enabled);
+    const calendarIds = sanitizeCalendarIds(p.calendarIds);
+    const calendars = Array.isArray(p.calendars) ? sanitizeCalendarsList(p.calendars) : undefined;
+    const updatedAt =
+      typeof p.updatedAt === 'number' && Number.isFinite(p.updatedAt) && p.updatedAt >= 0 ? p.updatedAt : 0;
+    const lastSyncAt =
+      typeof p.lastSyncAt === 'number' && Number.isFinite(p.lastSyncAt) && p.lastSyncAt > 0
+        ? p.lastSyncAt
+        : undefined;
+
+    let todayCache: StoredCalendarTodayCache | undefined;
+    if (p.todayCache && typeof p.todayCache === 'object') {
+      const tc = p.todayCache as Record<string, unknown>;
+      if (
+        typeof tc.dateKey === 'string' &&
+        DATE_KEY_RE.test(tc.dateKey) &&
+        typeof tc.fetchedAt === 'number' &&
+        Number.isFinite(tc.fetchedAt)
+      ) {
+        todayCache = {
+          dateKey: tc.dateKey,
+          events: sanitizeCalendarEvents(tc.events),
+          fetchedAt: tc.fetchedAt
+        };
+      }
+    }
+
+    return {
+      enabled,
+      calendarIds,
+      ...(calendars ? { calendars } : {}),
+      updatedAt,
+      ...(lastSyncAt !== undefined ? { lastSyncAt } : {}),
+      ...(todayCache ? { todayCache } : {})
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function saveCalendarState(state: StoredCalendarState): void {
+  try {
+    const sanitized: StoredCalendarState = {
+      enabled: Boolean(state.enabled),
+      calendarIds: sanitizeCalendarIds(state.calendarIds),
+      ...(state.calendars ? { calendars: sanitizeCalendarsList(state.calendars) } : {}),
+      updatedAt: Number.isFinite(state.updatedAt) && state.updatedAt >= 0 ? state.updatedAt : Date.now(),
+      ...(state.lastSyncAt !== undefined && Number.isFinite(state.lastSyncAt) && state.lastSyncAt > 0
+        ? { lastSyncAt: state.lastSyncAt }
+        : {}),
+      ...(state.todayCache && DATE_KEY_RE.test(state.todayCache.dateKey)
+        ? {
+            todayCache: {
+              dateKey: state.todayCache.dateKey,
+              events: sanitizeCalendarEvents(state.todayCache.events),
+              fetchedAt: state.todayCache.fetchedAt
+            }
+          }
+        : {})
+    };
+    localStorage.setItem(CALENDAR_STORAGE_KEY, JSON.stringify(sanitized));
+  } catch (error) {
+    console.warn('Falha ao salvar preferências do Google Agenda no localStorage:', error);
+  }
+}
+
+export function clearCalendarState(): void {
+  try {
+    localStorage.removeItem(CALENDAR_STORAGE_KEY);
+  } catch {
+    /* ignora falha de storage */
   }
 }
