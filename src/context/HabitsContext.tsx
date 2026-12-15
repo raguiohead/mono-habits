@@ -1,7 +1,7 @@
 import { sanitizeHabitDescription } from '@/lib/habitDescription';
 import React, { createContext, useContext, useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { Capacitor } from '@capacitor/core';
-import { type Habit, type LogsMap, type GracesMap, type SlipsMap, type TabType, type SyncStatus, type PomoSession } from '@/types/habit';
+import { type Habit, type LogsMap, type ProgressMap, type GracesMap, type SlipsMap, type TabType, type SyncStatus, type PomoSession } from '@/types/habit';
 import { logUsage } from '@/lib/usageClient';
 import { useSettings } from '@/context/SettingsContext';
 import { GRACE_BLOCK_MESSAGE, addGrace, getGraceBlock, graceRemaining, isGraced, monthKeyOf, removeGrace } from '@/lib/graces';
@@ -12,6 +12,13 @@ import { normalizePeriod } from '@/lib/periods';
 import { applyWeeklyTargetChange } from '@/lib/weekly';
 import { addSlip, canSlipOn, normalizeKind, removeSlip } from '@/lib/avoid';
 import { addDismissal, getGoalLock, normalizePomoGoal, shouldAutoComplete } from '@/lib/pomoGoals';
+import {
+  evaluateAmountCompletion,
+  getProgress,
+  normalizeAmountGoal,
+  setProgress as setProgressValue,
+  withNormalizedAmountGoal
+} from '@/lib/amountGoals';
 import { toDateKey, addDays } from '@/lib/dateUtils';
 import { newHabitId } from '@/lib/ids';
 import {
@@ -20,6 +27,8 @@ import {
   saveLocalHabits,
   loadLocalLogs,
   saveLocalLogs,
+  loadLocalProgress,
+  saveLocalProgress,
   getStoredTheme,
   setStoredTheme,
   loadLocalPomoSessions,
@@ -87,6 +96,7 @@ interface HabitsContextType {
   habits: Habit[];
   activeHabits: Habit[];
   logs: LogsMap;
+  progress: ProgressMap;
   graces: GracesMap;
   slips: SlipsMap;
   pomoSessions: PomoSession[];
@@ -119,6 +129,10 @@ interface HabitsContextType {
   undoGrace: (habitId: string, dateKey: string) => Promise<boolean>;
   /** Marca como concluído de forma idempotente (nunca desmarca). Retorna true se mudou algo. */
   completeHabit: (habitId: string, dateKey: string) => Promise<boolean>;
+  /** Soma (ou subtrai) um valor ao progresso diário de um hábito de quantidade/tempo */
+  incrementAmount: (habitId: string, dateKey: string, delta: number) => Promise<void>;
+  /** Define o valor exato do progresso diário de um hábito de quantidade/tempo */
+  setAmount: (habitId: string, dateKey: string, value: number) => Promise<void>;
   toggleHideTitle: (habit: Habit) => Promise<void>;
   toggleArchiveHabit: (habit: Habit) => Promise<void>;
   deleteHabit: (habitId: string) => Promise<void>;
@@ -148,6 +162,9 @@ export const HabitsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [logs, setLogs] = useState<LogsMap>(() => loadLocalLogs());
   const logsRef = useRef<LogsMap>(logs);
   logsRef.current = logs;
+  const [progress, setProgress] = useState<ProgressMap>(() => loadLocalProgress());
+  const progressRef = useRef<ProgressMap>(progress);
+  progressRef.current = progress;
   const [slips, setSlips] = useState<SlipsMap>(() => loadLocalSlips());
   const slipsRef = useRef<SlipsMap>(slips);
   slipsRef.current = slips;
@@ -282,6 +299,8 @@ export const HabitsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       clearLocalAccountData();
       setHabits([]);
       setLogs({});
+      progressRef.current = {};
+      setProgress({});
       setGraces({});
       setSlips({});
       setPomoSessions([]);
@@ -292,6 +311,7 @@ export const HabitsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       ? {
           habits: [] as Habit[],
           logs: {} as LogsMap,
+          progress: {} as ProgressMap,
           graces: {} as GracesMap,
           slips: {} as SlipsMap,
           pomoSessions: [] as PomoSession[]
@@ -299,6 +319,7 @@ export const HabitsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       : {
           habits: loadLocalHabits(),
           logs: loadLocalLogs(),
+          progress: loadLocalProgress(),
           graces: loadLocalGraces(),
           slips: loadLocalSlips(),
           pomoSessions: loadLocalPomoSessions()
@@ -307,6 +328,7 @@ export const HabitsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const pendingInitial: Partial<{
       habits: Habit[];
       logs: LogsMap;
+      progress: ProgressMap;
       graces: GracesMap;
       slips: SlipsMap;
       pomoSessions: PomoSession[];
@@ -318,8 +340,14 @@ export const HabitsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       saveLocalHabits(remoteHabits);
     };
     const applyRemoteLogs = (remoteLogs: LogsMap) => {
+      logsRef.current = remoteLogs;
       setLogs(remoteLogs);
       saveLocalLogs(remoteLogs);
+    };
+    const applyRemoteProgress = (remoteProgress: ProgressMap) => {
+      progressRef.current = remoteProgress;
+      setProgress(remoteProgress);
+      saveLocalProgress(remoteProgress);
     };
     const applyRemoteGraces = (remoteGraces: GracesMap) => {
       setGraces(remoteGraces);
@@ -345,6 +373,7 @@ export const HabitsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       if (
         !pendingInitial.habits ||
         !pendingInitial.logs ||
+        !pendingInitial.progress ||
         !pendingInitial.graces ||
         !pendingInitial.slips ||
         !pendingInitial.pomoSessions
@@ -359,6 +388,7 @@ export const HabitsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         remoteCounts: {
           habits: pendingInitial.habits.length,
           logs: Object.keys(pendingInitial.logs).length,
+          progress: Object.keys(pendingInitial.progress).length,
           graces: Object.keys(pendingInitial.graces).length,
           slips: Object.keys(pendingInitial.slips).length,
           pomoSessions: pendingInitial.pomoSessions.length
@@ -366,6 +396,7 @@ export const HabitsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         localCounts: {
           habits: initialLocal.habits.length,
           logs: Object.keys(initialLocal.logs).length,
+          progress: Object.keys(initialLocal.progress).length,
           graces: Object.keys(initialLocal.graces).length,
           slips: Object.keys(initialLocal.slips).length,
           pomoSessions: initialLocal.pomoSessions.length
@@ -384,6 +415,13 @@ export const HabitsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           const logRef = doc(activeDb, 'artifacts', appId, 'users', user.uid, 'logs', dateKey);
           setDoc(logRef, { date: dateKey, completedHabitIds: ids, updatedAt: Date.now() }).catch((err) =>
             console.warn('[Firestore] Falha ao migrar log:', err)
+          );
+        });
+        Object.entries(initialLocal.progress).forEach(([dateKey, values]) => {
+          if (!Object.keys(values).length) return;
+          const pRef = doc(activeDb, 'artifacts', appId, 'users', user.uid, 'progress', dateKey);
+          setDoc(pRef, { date: dateKey, values, updatedAt: Date.now() }).catch((err) =>
+            console.warn('[Firestore] Falha ao migrar progresso:', err)
           );
         });
         Object.entries(initialLocal.graces).forEach(([dateKey, ids]) => {
@@ -405,13 +443,17 @@ export const HabitsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           setDoc(sRef, s).catch((err) => console.warn('[Firestore] Falha ao migrar sessão Pomo:', err));
         });
         setHabits(initialLocal.habits);
+        logsRef.current = initialLocal.logs;
         setLogs(initialLocal.logs);
+        progressRef.current = initialLocal.progress;
+        setProgress(initialLocal.progress);
         setGraces(initialLocal.graces);
         setSlips(initialLocal.slips);
         setPomoSessions(sortSessions(initialLocal.pomoSessions));
       } else {
         applyRemoteHabits(pendingInitial.habits);
         applyRemoteLogs(pendingInitial.logs);
+        applyRemoteProgress(pendingInitial.progress);
         applyRemoteGraces(pendingInitial.graces);
         applyRemoteSlips(pendingInitial.slips);
         applyRemotePomo(pendingInitial.pomoSessions);
@@ -423,6 +465,7 @@ export const HabitsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
     const habitsCol = collection(activeDb, 'artifacts', appId, 'users', user.uid, 'habits');
     const logsCol = collection(activeDb, 'artifacts', appId, 'users', user.uid, 'logs');
+    const progressCol = collection(activeDb, 'artifacts', appId, 'users', user.uid, 'progress');
     const slipsCol = collection(activeDb, 'artifacts', appId, 'users', user.uid, 'slips');
     const gracesCol = collection(activeDb, 'artifacts', appId, 'users', user.uid, 'graces');
     const pomoCol = collection(activeDb, 'artifacts', appId, 'users', user.uid, 'pomoSessions');
@@ -435,7 +478,7 @@ export const HabitsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         const remoteHabits: Habit[] = [];
         snapshot.forEach((docSnap) => {
           remoteHabits.push(
-            withSanitizedReminderTime(withSanitizedCover({ id: docSnap.id, ...(docSnap.data() as Omit<Habit, 'id'>) }))
+            withNormalizedAmountGoal(withSanitizedReminderTime(withSanitizedCover({ id: docSnap.id, ...(docSnap.data() as Omit<Habit, 'id'>) })))
           );
         });
         remoteHabits.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
@@ -481,6 +524,39 @@ export const HabitsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         console.warn('[Firestore] Erro ao carregar logs:', error);
         initialResolved = true;
         setSyncState('offline');
+        markSynced();
+      }
+    );
+
+    // Listener de Progresso (quantidade/tempo — um documento por dia, como os logs)
+    const unsubProgress = onSnapshot(
+      progressCol,
+      (snapshot) => {
+        if (suppressSyncRef.current) return;
+        const remoteProgress: ProgressMap = {};
+        snapshot.forEach((docSnap) => {
+          const values = docSnap.data().values;
+          if (!values || typeof values !== 'object' || Array.isArray(values)) return;
+          const clean: Record<string, number> = {};
+          for (const [hid, val] of Object.entries(values as Record<string, unknown>)) {
+            if (hid.length > 0 && typeof val === 'number' && Number.isFinite(val) && val > 0) {
+              clean[hid] = Math.round(val);
+            }
+          }
+          if (Object.keys(clean).length > 0) remoteProgress[docSnap.id] = clean;
+        });
+
+        if (!initialResolved) {
+          pendingInitial.progress = remoteProgress;
+          tryResolveInitialSync();
+          return;
+        }
+        applyRemoteProgress(remoteProgress);
+        setSyncState('synced');
+      },
+      (error) => {
+        console.warn('[Firestore] Erro ao carregar progresso:', error);
+        initialResolved = true;
         markSynced();
       }
     );
@@ -559,7 +635,7 @@ export const HabitsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       }
     );
 
-    syncUnsubsRef.current = [unsubHabits, unsubLogs, unsubGraces, unsubSlips, unsubPomo];
+    syncUnsubsRef.current = [unsubHabits, unsubLogs, unsubProgress, unsubGraces, unsubSlips, unsubPomo];
 
     return () => {
       stopSyncListeners();
@@ -661,6 +737,10 @@ export const HabitsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const saveHabit = async (habitData: Omit<Habit, 'id' | 'createdAt'> & { id?: string; createdAt?: number }) => {
     const id = habitData.id || newHabitId();
     let quotaFailed = false;
+    const kind = normalizeKind(habitData.kind);
+    // Hábito a evitar não tem meta do Pomo, meta de quantidade nem meta semanal; pomoGoal e amountGoal são exclusivos
+    const pomoGoal = kind !== 'avoid' ? normalizePomoGoal(habitData.pomoGoal) : undefined;
+    const amountGoal = kind !== 'avoid' && !pomoGoal ? normalizeAmountGoal(habitData.amountGoal) : undefined;
     const newHabit: Habit = {
       id,
       title: habitData.title.trim(),
@@ -683,20 +763,18 @@ export const HabitsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       // Só grava quando em destaque (sem undefined para o Firestore)
       ...(habitData.featured ? { featured: true } : {}),
       // Só grava 'avoid' (padrão 'build' fica ausente, como nos dados antigos)
-      ...(normalizeKind(habitData.kind) === 'avoid' ? { kind: 'avoid' as const } : {}),
+      ...(kind === 'avoid' ? { kind: 'avoid' as const } : {}),
       frequency: [...habitData.frequency].sort(),
       archived: Boolean(habitData.archived),
       createdAt: habitData.createdAt || Date.now(),
       // Só inclui quando há meta válida: o Firestore não aceita undefined
-      // Hábito a evitar não tem meta do Pomo nem meta semanal
-      ...(normalizeKind(habitData.kind) !== 'avoid' && normalizePomoGoal(habitData.pomoGoal)
-        ? { pomoGoal: normalizePomoGoal(habitData.pomoGoal) }
-        : {}),
+      ...(pomoGoal ? { pomoGoal } : {}),
+      ...(amountGoal ? { amountGoal } : {}),
       // Meta semanal: só inclui quando houver (sem undefined). Mudar a meta vale a partir da próxima semana;
       // sem meta (dias fixos) os campos somem e `frequency` volta a valer.
       ...applyWeeklyTargetChange(
         habitsRef.current.find((h) => h.id === id),
-        normalizeKind(habitData.kind) === 'avoid' ? undefined : habitData.weeklyTarget,
+        kind === 'avoid' ? undefined : habitData.weeklyTarget,
         new Date()
       )
     };
@@ -741,6 +819,26 @@ export const HabitsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
 
     if (!quotaFailed) showToast(habitData.id ? 'Hábito atualizado.' : 'Novo hábito criado.');
+  };
+
+  // Grava o progresso numérico do dia (local primeiro, depois nuvem)
+  const persistProgress = async (next: ProgressMap, dateKey: string) => {
+    progressRef.current = next;
+    setProgress(next);
+    saveLocalProgress(next);
+    if (user && db && isFirebaseConfigured) {
+      try {
+        const pRef = doc(db, 'artifacts', appId, 'users', user.uid, 'progress', dateKey);
+        const dayValues = next[dateKey];
+        if (dayValues && Object.keys(dayValues).length > 0) {
+          await setDoc(pRef, { date: dateKey, values: dayValues, updatedAt: Date.now() });
+        } else {
+          await deleteDoc(pRef);
+        }
+      } catch (err) {
+        console.error('Falha ao salvar progresso no Firestore:', err);
+      }
+    }
   };
 
   // Grava os dias de graça (local primeiro, depois nuvem) para o dia alterado
@@ -850,6 +948,17 @@ export const HabitsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (isGraced(gracesRef.current, dateKey, habitId)) {
       void persistGraces(removeGrace(gracesRef.current, dateKey, habitId), dateKey);
     }
+    // Se concluído externamente (ex.: ação da notificação), preenche o progresso até a meta
+    if (target?.amountGoal && getProgress(progressRef.current, dateKey, habitId) < target.amountGoal.target) {
+      const filled = setProgressValue(
+        progressRef.current,
+        dateKey,
+        habitId,
+        target.amountGoal.target,
+        target.amountGoal.target
+      );
+      void persistProgress(filled, dateKey);
+    }
     const updatedCompleted = [...current, habitId];
     logsRef.current = { ...logsRef.current, [dateKey]: updatedCompleted };
 
@@ -874,20 +983,85 @@ export const HabitsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return true;
   };
 
+  // Remove um hábito dos logs do dia (usado quando o progresso cai abaixo da meta)
+  const uncompleteHabit = async (habitId: string, dateKey: string): Promise<boolean> => {
+    const current = logsRef.current[dateKey] || [];
+    if (!current.includes(habitId)) return false;
+    const updatedCompleted = current.filter((id) => id !== habitId);
+    logsRef.current = { ...logsRef.current, [dateKey]: updatedCompleted };
+
+    setLogs((prev) => {
+      const next = { ...prev, [dateKey]: updatedCompleted };
+      saveLocalLogs(next);
+      return next;
+    });
+
+    if (user && db && isFirebaseConfigured) {
+      try {
+        const logRef = doc(db, 'artifacts', appId, 'users', user.uid, 'logs', dateKey);
+        await setDoc(logRef, {
+          date: dateKey,
+          completedHabitIds: updatedCompleted,
+          updatedAt: Date.now()
+        });
+      } catch (err) {
+        console.error('Falha ao salvar log no Firestore:', err);
+      }
+    }
+    return true;
+  };
+
+  // Define o progresso numérico de um hábito de quantidade/tempo e sincroniza conclusão em logs
+  const setAmount = async (habitId: string, dateKey: string, value: number) => {
+    const habit = habitsRef.current.find((h) => h.id === habitId);
+    if (!habit?.amountGoal || habit.kind === 'avoid') return;
+
+    const nextProgress = setProgressValue(progressRef.current, dateKey, habitId, value, habit.amountGoal.target);
+    const nextValue = getProgress(nextProgress, dateKey, habitId);
+    const wasComplete = (logsRef.current[dateKey] || []).includes(habitId);
+    const transition = evaluateAmountCompletion(habit, nextValue, wasComplete);
+
+    const ops: Promise<unknown>[] = [];
+    if (nextProgress !== progressRef.current) {
+      ops.push(persistProgress(nextProgress, dateKey));
+    }
+    if (transition === 'complete') {
+      ops.push(completeHabit(habitId, dateKey));
+    } else if (transition === 'uncomplete') {
+      ops.push(uncompleteHabit(habitId, dateKey));
+    }
+    if (ops.length > 0) await Promise.all(ops);
+  };
+
+  // Incrementa ou decrementa o progresso numérico de um hábito de quantidade/tempo
+  const incrementAmount = async (habitId: string, dateKey: string, delta: number) => {
+    const habit = habitsRef.current.find((h) => h.id === habitId);
+    if (!habit?.amountGoal || habit.kind === 'avoid') return;
+    const currentValue = getProgress(progressRef.current, dateKey, habitId);
+    await setAmount(habitId, dateKey, currentValue + delta);
+  };
+
   // Alternar Conclusão do Hábito
   const toggleHabitCompletion = async (habitId: string, dateKey = selectedDateKey) => {
-    const currentCompleted = logs[dateKey] || [];
+    const target = habitsRef.current.find((h) => h.id === habitId);
+    // Hábito a evitar não tem check-in: a ação dele é o escorregão
+    if (target?.kind === 'avoid') return;
+
+    // Hábito de quantidade/tempo: incompleto preenche até a meta; completo zera
+    if (target?.amountGoal) {
+      const exists = (logsRef.current[dateKey] || []).includes(habitId);
+      await setAmount(habitId, dateKey, exists ? 0 : target.amountGoal.target);
+      return;
+    }
+
+    const currentCompleted = logsRef.current[dateKey] || [];
     const exists = currentCompleted.includes(habitId);
     const updatedCompleted = exists
       ? currentCompleted.filter((id) => id !== habitId)
       : [...currentCompleted, habitId];
 
-    // Hábito a evitar não tem check-in: a ação dele é o escorregão
-    if (habitsRef.current.find((h) => h.id === habitId)?.kind === 'avoid') return;
-
     // Marcar um hábito com meta do Pomo exige a meta cumprida no dia
     if (!exists) {
-      const target = habitsRef.current.find((h) => h.id === habitId);
       const lock = target ? getGoalLock(target, pomoSessionsRef.current, dateKey) : null;
       if (lock) {
         showToast(`Cumpra a meta do Pomo para marcar este hábito (${lock.label}).`);
@@ -900,12 +1074,13 @@ export const HabitsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
 
     // Desmarcar um hábito com meta do Pomo: o Pomo não o remarca de novo neste dia
-    if (exists && habitsRef.current.find((h) => h.id === habitId)?.pomoGoal) {
+    if (exists && target?.pomoGoal) {
       goalDismissalsRef.current = addDismissal(goalDismissalsRef.current, dateKey, habitId, new Date());
       saveGoalDismissals(goalDismissalsRef.current);
     }
 
     // Atualização otimista local
+    logsRef.current = { ...logsRef.current, [dateKey]: updatedCompleted };
     setLogs((prev) => {
       const next = { ...prev, [dateKey]: updatedCompleted };
       saveLocalLogs(next);
@@ -1108,6 +1283,7 @@ export const HabitsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         habits,
         activeHabits,
         logs,
+        progress,
         graces,
         slips,
         pomoSessions,
@@ -1122,6 +1298,8 @@ export const HabitsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         saveHabit,
         toggleHabitCompletion,
         completeHabit,
+        incrementAmount,
+        setAmount,
         markSlip,
         undoSlip,
         applyGrace,

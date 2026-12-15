@@ -22,6 +22,7 @@ rules_version = '2';
 //    - reminderTime: string HH:MM 24h (opcional)
 //    - kind: 'build' | 'avoid' (opcional)
 //    - pomoGoal: map { type: 'sessions'|'minutes', target: number } (opcional)
+//    - amountGoal: map { type: 'count'|'minutes', target: 1..1000, unit?: 1..12, step?: 1..100 } (opcional)
 //    - weeklyTarget: number 1..7 (opcional)
 //    - weeklyTargetFrom: string YYYY-MM-DD (opcional)
 //    - weeklyTargets: list (opcional, <= 20 itens)
@@ -29,6 +30,11 @@ rules_version = '2';
 // 2. Subcoleção: logs/{dateKey} (dateKey = YYYY-MM-DD)
 //    - date: string (obrigatório, == dateKey)
 //    - completedHabitIds: list<string> (obrigatório, <= 200 itens)
+//    - updatedAt: number (opcional, >= 0)
+//
+// 2b. Subcoleção: progress/{dateKey} (dateKey = YYYY-MM-DD)
+//    - date: string (obrigatório, == dateKey)
+//    - values: map<habitId, number> (obrigatório, <= 200 itens)
 //    - updatedAt: number (opcional, >= 0)
 //
 // 3. Subcoleções: graces/{dateKey} e slips/{dateKey} (dateKey = YYYY-MM-DD)
@@ -119,6 +125,18 @@ service cloud.firestore {
         );
     }
 
+    function isValidAmountGoal(goal) {
+      return goal is map &&
+        goal.keys().hasOnly(['type', 'target', 'unit', 'step']) &&
+        goal.keys().hasAll(['type', 'target']) &&
+        goal.type in ['count', 'minutes'] &&
+        goal.target is number &&
+        goal.target >= 1 &&
+        goal.target <= 1000 &&
+        (!('unit' in goal) || (goal.unit is string && goal.unit.size() >= 1 && goal.unit.size() <= 12)) &&
+        (!('step' in goal) || (goal.step is number && goal.step >= 1 && goal.step <= 100));
+    }
+
     function isValidHabit(habitId, data) {
       return habitId.size() >= 1 &&
         habitId.size() <= 100 &&
@@ -135,6 +153,7 @@ service cloud.firestore {
           'reminderTime',
           'kind',
           'pomoGoal',
+          'amountGoal',
           'weeklyTarget',
           'weeklyTargetFrom',
           'weeklyTargets',
@@ -167,6 +186,7 @@ service cloud.firestore {
         (!('reminderTime' in data) || (data.reminderTime is string && data.reminderTime.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$'))) &&
         (!('kind' in data) || data.kind in ['build', 'avoid']) &&
         (!('pomoGoal' in data) || isValidPomoGoal(data.pomoGoal)) &&
+        (!('amountGoal' in data) || isValidAmountGoal(data.amountGoal)) &&
         (!('weeklyTarget' in data) || (data.weeklyTarget is number && data.weeklyTarget >= 1 && data.weeklyTarget <= 7)) &&
         (!('weeklyTargetFrom' in data) || isDateKey(data.weeklyTargetFrom)) &&
         (!('weeklyTargets' in data) || (data.weeklyTargets is list && data.weeklyTargets.size() <= 20));
@@ -180,6 +200,17 @@ service cloud.firestore {
         data.date == dateKey &&
         data.completedHabitIds is list &&
         data.completedHabitIds.size() <= 200 &&
+        (!('updatedAt' in data) || (data.updatedAt is number && data.updatedAt >= 0));
+    }
+
+    function isValidProgress(dateKey, data) {
+      return isDateKey(dateKey) &&
+        data.keys().hasOnly(['date', 'values', 'updatedAt']) &&
+        data.keys().hasAll(['date', 'values']) &&
+        data.date is string &&
+        data.date == dateKey &&
+        data.values is map &&
+        data.values.size() <= 200 &&
         (!('updatedAt' in data) || (data.updatedAt is number && data.updatedAt >= 0));
     }
 
@@ -316,6 +347,11 @@ service cloud.firestore {
       match /logs/{dateKey} {
         allow read, delete: if isOwner(userId);
         allow create, update: if isOwner(userId) && isValidLog(dateKey, request.resource.data);
+      }
+
+      match /progress/{dateKey} {
+        allow read, delete: if isOwner(userId);
+        allow create, update: if isOwner(userId) && isValidProgress(dateKey, request.resource.data);
       }
 
       match /graces/{dateKey} {

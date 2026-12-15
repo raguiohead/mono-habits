@@ -1,5 +1,5 @@
-import React from 'react';
-import { Check, Flame, Pin, Eye, EyeOff, Edit3, Lock, ShieldCheck, ShieldOff } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Check, Flame, Pin, Eye, EyeOff, Edit3, Lock, ShieldCheck, ShieldOff, Minus, Plus } from 'lucide-react';
 import { type Habit } from '@/types/habit';
 import { HabitIcon } from './HabitIcon';
 import { HabitCover } from './HabitCover';
@@ -7,6 +7,13 @@ import { coverOrFallback } from '@/lib/covers';
 import { useHabits } from '@/context/HabitsContext';
 import { useDiscreet, useSettings } from '@/context/SettingsContext';
 import { getGoalLock, goalLabel, goalProgress } from '@/lib/pomoGoals';
+import {
+  MAX_PROGRESS_MULTIPLIER,
+  amountLabel,
+  amountProgressRatio,
+  getAmountStep,
+  getProgress
+} from '@/lib/amountGoals';
 import { getGraceBlock, graceRemaining, isGraced, monthKeyOf } from '@/lib/graces';
 import { isWeeklyOn, weekStartKey, weekStatus } from '@/lib/weekly';
 import { parseDateKey, toDateKey } from '@/lib/dateUtils';
@@ -29,8 +36,21 @@ const HabitItemBase: React.FC<HabitItemProps> = ({
   onEdit,
   variant = 'list'
 }) => {
-  const { logs, graces, slips, toggleHideTitle, pomoSessions, selectedDateKey, applyGrace, undoGrace, markSlip, undoSlip } =
-    useHabits();
+  const {
+    logs,
+    progress: amountProgressMap,
+    graces,
+    slips,
+    toggleHideTitle,
+    pomoSessions,
+    selectedDateKey,
+    incrementAmount,
+    setAmount,
+    applyGrace,
+    undoGrace,
+    markSlip,
+    undoSlip
+  } = useHabits();
   const { settings } = useSettings();
   // Título oculto pela escolha do hábito (olho) ou pelo modo discreto global
   const { isHidden } = useDiscreet();
@@ -105,6 +125,63 @@ const HabitItemBase: React.FC<HabitItemProps> = ({
   // Meta diária com o Pomo (dia exibido na tela)
   const progress = habit.pomoGoal ? goalProgress(habit.pomoGoal, habit.id, pomoSessions, selectedDateKey) : null;
 
+  // Meta diária de quantidade ou tempo (dia exibido na tela)
+  const amountGoal = !avoid ? habit.amountGoal : undefined;
+  const amountValue = amountGoal ? getProgress(amountProgressMap, selectedDateKey, habit.id) : 0;
+  const amountStep = amountGoal ? getAmountStep(amountGoal) : 1;
+  const amountMax = amountGoal ? amountGoal.target * MAX_PROGRESS_MULTIPLIER : 0;
+  const amountRatio = amountGoal ? amountProgressRatio(habit, amountValue) : 0;
+  const amountText = amountGoal ? amountLabel(habit, amountValue, hidden) : '';
+  const fillRatio = isCompleted ? 1 : amountRatio;
+  const isPartial = Boolean(amountGoal) && !isCompleted && amountRatio > 0;
+
+  // Edição direta do valor ao tocar no rótulo de quantidade/tempo
+  const [editingAmount, setEditingAmount] = useState(false);
+  const [draftAmount, setDraftAmount] = useState('');
+  const amountInputRef = useRef<HTMLInputElement>(null);
+  const committedAmountRef = useRef(false);
+
+  useEffect(() => {
+    setEditingAmount(false);
+  }, [selectedDateKey, habit.id]);
+
+  useEffect(() => {
+    if (editingAmount) {
+      amountInputRef.current?.focus();
+      amountInputRef.current?.select();
+    }
+  }, [editingAmount]);
+
+  const openInlineAmount = () => {
+    committedAmountRef.current = false;
+    setDraftAmount(String(amountValue));
+    setEditingAmount(true);
+  };
+
+  const commitInlineAmount = () => {
+    if (committedAmountRef.current || !editingAmount) return;
+    committedAmountRef.current = true;
+    setEditingAmount(false);
+    const trimmed = draftAmount.trim();
+    if (!trimmed) return;
+    const parsed = Number(trimmed);
+    if (Number.isFinite(parsed)) {
+      void setAmount(habit.id, selectedDateKey, parsed);
+    }
+  };
+
+  const cancelInlineAmount = () => {
+    committedAmountRef.current = true;
+    setEditingAmount(false);
+  };
+
+  const handleAmountDelta = (delta: number) => {
+    if (settings.vibration && typeof navigator !== 'undefined') {
+      navigator.vibrate?.(15);
+    }
+    void incrementAmount(habit.id, selectedDateKey, delta);
+  };
+
   // Variante "bento": células em grade; o hábito em destaque ocupa as 2 colunas e é maior
   const bento = variant === 'bento';
   const featured = Boolean(habit.featured); // fixado no topo, nos dois layouts
@@ -145,6 +222,8 @@ const HabitItemBase: React.FC<HabitItemProps> = ({
           className={`relative w-7 h-7 rounded-xl border flex items-center justify-center shrink-0 transition-colors duration-200 before:absolute before:-inset-2 before:content-[''] ${
             isCompleted
               ? 'text-zinc-50 dark:text-zinc-950 border-zinc-950 dark:border-zinc-50 shadow-xs'
+              : isPartial
+              ? 'border-zinc-500 dark:border-zinc-400 bg-zinc-50/50 dark:bg-zinc-800/40'
               : 'border-zinc-300 dark:border-zinc-700 hover:border-zinc-500 bg-zinc-50/50 dark:bg-zinc-800/40'
           }`}
           aria-label={
@@ -152,16 +231,20 @@ const HabitItemBase: React.FC<HabitItemProps> = ({
               ? `Desmarcar ${label}`
               : lock
               ? `${label}: bloqueado até cumprir a meta do Pomo (${lock.label})`
+              : amountGoal
+              ? `Marcar ${label} (${amountText})`
               : `Marcar ${label}`
           }
           aria-disabled={lock ? true : undefined}
           title={lock ? `Cumpra a meta do Pomo para marcar (${lock.label})` : undefined}
         >
-          {/* Preenchimento de baixo para cima (some com "reduzir animações" via index.css) */}
+          {/* Preenchimento de baixo para cima (proporcional em quantidade; some com "reduzir animações" via index.css) */}
           <span aria-hidden="true" className="absolute inset-0 rounded-[11px] overflow-hidden pointer-events-none">
             <span
-              className="absolute inset-0 bg-zinc-950 dark:bg-zinc-50 origin-bottom transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)]"
-              style={{ transform: isCompleted ? 'scaleY(1)' : 'scaleY(0)' }}
+              className={`absolute inset-0 origin-bottom transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+                isCompleted ? 'bg-zinc-950 dark:bg-zinc-50' : 'bg-zinc-950/35 dark:bg-zinc-50/40'
+              }`}
+              style={{ transform: `scaleY(${fillRatio})` }}
             />
           </span>
           <Check
@@ -211,14 +294,71 @@ const HabitItemBase: React.FC<HabitItemProps> = ({
               )}
             </p>
           </div>
-          {habit.description && !hidden && (
-            <p
-              className={`mt-0.5 text-xs leading-snug break-words text-zinc-600 dark:text-zinc-400 ${
-                bentoFeatured ? 'line-clamp-2' : 'line-clamp-1'
-              } ${isCompleted ? 'opacity-60' : ''}`}
-            >
-              {habit.description}
-            </p>
+          {amountGoal ? (
+            editingAmount ? (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  commitInlineAmount();
+                }}
+                onClick={(e) => e.stopPropagation()}
+                className="mt-1 inline-flex items-center gap-1.5"
+              >
+                <input
+                  ref={amountInputRef}
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  max={amountMax}
+                  value={draftAmount}
+                  onChange={(e) => setDraftAmount(e.target.value)}
+                  onBlur={commitInlineAmount}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') {
+                      e.stopPropagation();
+                      cancelInlineAmount();
+                    }
+                  }}
+                  aria-label={`Valor atual de ${label}`}
+                  className="w-20 px-2 py-0.5 rounded-lg border border-zinc-400 dark:border-zinc-600 bg-white dark:bg-zinc-950 text-xs font-mono tabular-nums text-zinc-950 dark:text-zinc-50 focus:outline-none focus:ring-1 focus:ring-zinc-950 dark:focus:ring-zinc-50"
+                />
+                <span className="text-[11px] font-mono tabular-nums text-zinc-600 dark:text-zinc-400">
+                  /{amountGoal.target}
+                  {!hidden &&
+                    (amountGoal.type === 'minutes'
+                      ? ' min'
+                      : amountGoal.unit
+                      ? ` ${amountGoal.unit}`
+                      : '')}
+                </span>
+              </form>
+            ) : (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  openInlineAmount();
+                }}
+                aria-label={`Editar progresso de ${label}: ${amountText}`}
+                title="Toque para digitar o valor"
+                className={`relative mt-0.5 inline-flex items-center text-xs font-mono tabular-nums text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-50 underline decoration-dotted underline-offset-2 transition-colors before:absolute before:-inset-x-1 before:-inset-y-2 before:content-[''] ${
+                  isCompleted ? 'opacity-60' : ''
+                }`}
+              >
+                {amountText}
+              </button>
+            )
+          ) : (
+            habit.description && !hidden && (
+              <p
+                className={`mt-0.5 text-xs leading-snug break-words text-zinc-600 dark:text-zinc-400 ${
+                  bentoFeatured ? 'line-clamp-2' : 'line-clamp-1'
+                } ${isCompleted ? 'opacity-60' : ''}`}
+              >
+                {habit.description}
+              </p>
+            )
           )}
         </div>
   );
@@ -299,6 +439,36 @@ const HabitItemBase: React.FC<HabitItemProps> = ({
             Sua melhor continua em {bestStreak} {bestUnit}.
           </p>
         )}
+          {amountGoal && (
+            <div className="mt-2 flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleAmountDelta(-amountStep);
+                }}
+                disabled={amountValue <= 0 && !isCompleted}
+                aria-label={`Diminuir ${label} em ${amountStep}`}
+                title={`Diminuir em ${amountStep}`}
+                className="w-11 h-11 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/60 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-200 flex items-center justify-center shrink-0 transition-colors disabled:opacity-35 disabled:pointer-events-none"
+              >
+                <Minus className="w-4 h-4" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleAmountDelta(amountStep);
+                }}
+                disabled={amountValue >= amountMax}
+                aria-label={`Aumentar ${label} em ${amountStep}`}
+                title={`Aumentar em ${amountStep}`}
+                className="w-11 h-11 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/60 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-200 flex items-center justify-center shrink-0 transition-colors disabled:opacity-35 disabled:pointer-events-none"
+              >
+                <Plus className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </div>
+          )}
           {progress && (
             <div className="mt-2 space-y-1">
               <span className="block text-[10px] font-mono tabular-nums text-zinc-600 dark:text-zinc-400">

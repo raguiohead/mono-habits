@@ -1,6 +1,7 @@
 import { sanitizeMilestonesSeen, type MilestonesSeen } from './milestones';
 import { sanitizeMonolithSeen } from './monolith';
-import { type Habit, type LogsMap, type GracesMap, type SlipsMap, type PomoSession, type PomoKind, type PomoTask } from '@/types/habit';
+import { type Habit, type LogsMap, type ProgressMap, type GracesMap, type SlipsMap, type PomoSession, type PomoKind, type PomoTask } from '@/types/habit';
+import { sanitizeProgress, withNormalizedAmountGoal } from './amountGoals';
 import { sanitizeSlips } from './avoid';
 import { sanitizeLockConfig, type LockConfig } from './lock';
 import { sanitizeGraces } from './graces';
@@ -13,6 +14,7 @@ import { normalizeTask } from './tasks';
 
 const HABITS_STORAGE_KEY = 'mono_habits_data_v1';
 const LOGS_STORAGE_KEY = 'mono_habits_logs_v1';
+const PROGRESS_STORAGE_KEY = 'mono_habits_progress_v1';
 const THEME_STORAGE_KEY = 'mono_habits_theme_v1';
 const SETTINGS_STORAGE_KEY = 'mono_habits_settings_v1';
 const WELCOME_KEY = 'mono_habits_welcome_v1';
@@ -99,7 +101,7 @@ export function loadLocalHabits(): Habit[] {
     const raw = localStorage.getItem(HABITS_STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.map((h) => withSanitizedReminderTime(withSanitizedCover(h))) : [];
+    return Array.isArray(parsed) ? parsed.map((h) => withNormalizedAmountGoal(withSanitizedReminderTime(withSanitizedCover(h)))) : [];
   } catch (error) {
     console.error('Falha ao carregar hábitos do localStorage:', error);
     return [];
@@ -134,6 +136,25 @@ export function saveLocalLogs(logs: LogsMap): void {
     localStorage.setItem(LOGS_STORAGE_KEY, JSON.stringify(logs));
   } catch (error) {
     console.error('Falha ao salvar logs no localStorage:', error);
+  }
+}
+
+// ---------- Progresso de quantidade/tempo ----------
+
+export function loadLocalProgress(): ProgressMap {
+  try {
+    const raw = localStorage.getItem(PROGRESS_STORAGE_KEY);
+    return raw ? sanitizeProgress(JSON.parse(raw)) : {};
+  } catch {
+    return {};
+  }
+}
+
+export function saveLocalProgress(progress: ProgressMap): void {
+  try {
+    localStorage.setItem(PROGRESS_STORAGE_KEY, JSON.stringify(progress));
+  } catch (error) {
+    console.error('Falha ao salvar progresso no localStorage:', error);
   }
 }
 
@@ -465,6 +486,7 @@ export function exportLocalData() {
     exportedAt: new Date().toISOString(),
     habits: loadLocalHabits(),
     logs: loadLocalLogs(),
+    progress: loadLocalProgress(),
     graces: loadLocalGraces(),
     slips: loadLocalSlips(),
     tasks: loadLocalTasks(),
@@ -559,6 +581,7 @@ export function clearLocalAccountData(): void {
     [
       HABITS_STORAGE_KEY,
       LOGS_STORAGE_KEY,
+      PROGRESS_STORAGE_KEY,
       GRACES_STORAGE_KEY,
       SLIPS_STORAGE_KEY,
       TASKS_STORAGE_KEY,
@@ -579,6 +602,7 @@ export function clearLocalAccountData(): void {
 export interface SyncCollectionsCounts {
   habits: number;
   logs: number;
+  progress?: number;
   graces: number;
   slips: number;
   pomoSessions: number;
@@ -606,6 +630,7 @@ export function evaluateInitialCloudSync(opts: {
   const cloudEmpty =
     remoteCounts.habits === 0 &&
     remoteCounts.logs === 0 &&
+    (remoteCounts.progress ?? 0) === 0 &&
     remoteCounts.graces === 0 &&
     remoteCounts.slips === 0 &&
     remoteCounts.pomoSessions === 0 &&
@@ -613,6 +638,7 @@ export function evaluateInitialCloudSync(opts: {
   const localHasData =
     localCounts.habits > 0 ||
     localCounts.logs > 0 ||
+    (localCounts.progress ?? 0) > 0 ||
     localCounts.graces > 0 ||
     localCounts.slips > 0 ||
     localCounts.pomoSessions > 0 ||
@@ -628,6 +654,7 @@ export function clearLocalUserData(): void {
     [
       HABITS_STORAGE_KEY,
       LOGS_STORAGE_KEY,
+      PROGRESS_STORAGE_KEY,
       GRACES_STORAGE_KEY,
       SLIPS_STORAGE_KEY,
       LOCK_STORAGE_KEY, // "apagar dados deste dispositivo" também remove o bloqueio (saída para quem esqueceu o PIN)

@@ -27,6 +27,14 @@ import {
   GOAL_LIMITS,
   normalizePomoGoal
 } from '@/lib/pomoGoals';
+import {
+  AMOUNT_UNIT_MAX,
+  DEFAULT_COUNT_TARGET,
+  DEFAULT_MINUTES_TARGET,
+  MAX_AMOUNT_TARGET,
+  MIN_AMOUNT_TARGET,
+  normalizeAmountGoal
+} from '@/lib/amountGoals';
 import { useHabits } from '@/context/HabitsContext';
 import { useDiscreet } from '@/context/SettingsContext';
 import { MAX_FEATURED, canFeature } from '@/lib/bento';
@@ -78,6 +86,11 @@ export const HabitModal: React.FC<HabitModalProps> = ({
   const featuredAllowed = canFeature(habits, initialHabit?.id) || Boolean(initialHabit?.featured);
   // Construir (marcar quando fizer) ou evitar (registrar só quando escorregar)
   const [kind, setKind] = useState<HabitKind>('build');
+  // Meta de quantidade ou tempo (mutuamente exclusiva com Meta com Pomo e com kind: 'avoid')
+  const [amountMode, setAmountMode] = useState<'binary' | 'count' | 'minutes'>('binary');
+  const [countTarget, setCountTarget] = useState(String(DEFAULT_COUNT_TARGET));
+  const [minutesTarget, setMinutesTarget] = useState(String(DEFAULT_MINUTES_TARGET));
+  const [amountUnit, setAmountUnit] = useState('');
   // Meta com Pomo (desligada por padrão); guarda o alvo de cada tipo separadamente
   const [goalEnabled, setGoalEnabled] = useState(false);
   const [goalType, setGoalType] = useState<'minutes' | 'sessions'>('minutes');
@@ -115,6 +128,13 @@ export const HabitModal: React.FC<HabitModalProps> = ({
       setFeatured(Boolean(initialHabit.featured));
       setKind(initialKind);
       const goal = normalizePomoGoal(initialHabit.pomoGoal);
+      const amount = !goal && normalizeKind(initialHabit.kind) !== 'avoid'
+        ? normalizeAmountGoal(initialHabit.amountGoal)
+        : undefined;
+      setAmountMode(amount?.type ?? 'binary');
+      setCountTarget(String(amount?.type === 'count' ? amount.target : DEFAULT_COUNT_TARGET));
+      setMinutesTarget(String(amount?.type === 'minutes' ? amount.target : DEFAULT_MINUTES_TARGET));
+      setAmountUnit(amount?.type === 'count' ? (amount.unit ?? '') : '');
       setGoalEnabled(Boolean(goal));
       setGoalType(goal?.type ?? 'minutes');
       setGoalMinutes(goal?.type === 'minutes' ? goal.target : DEFAULT_GOAL_MINUTES);
@@ -134,6 +154,10 @@ export const HabitModal: React.FC<HabitModalProps> = ({
       setReminderTime(defaultReminderTimeForPeriod('any'));
       setReminderTimeTouched(false);
       setKind('build');
+      setAmountMode('binary');
+      setCountTarget(String(DEFAULT_COUNT_TARGET));
+      setMinutesTarget(String(DEFAULT_MINUTES_TARGET));
+      setAmountUnit('');
       setGoalEnabled(false);
       setGoalType('minutes');
       setGoalMinutes(DEFAULT_GOAL_MINUTES);
@@ -167,6 +191,20 @@ export const HabitModal: React.FC<HabitModalProps> = ({
     if (!title.trim()) return;
     if ((scheduleMode === 'days' || kind === 'avoid') && frequency.length === 0) return;
 
+    let amountGoal: Habit['amountGoal'];
+    if (kind === 'build' && !goalEnabled && amountMode !== 'binary') {
+      const rawTarget = Number(amountMode === 'count' ? countTarget : minutesTarget);
+      if (!Number.isFinite(rawTarget) || rawTarget < MIN_AMOUNT_TARGET) return;
+      const preservedStep =
+        initialHabit?.amountGoal?.type === amountMode ? initialHabit.amountGoal.step : undefined;
+      amountGoal = normalizeAmountGoal({
+        type: amountMode,
+        target: rawTarget,
+        ...(amountMode === 'count' ? { unit: amountUnit } : {}),
+        ...(preservedStep ? { step: preservedStep } : {})
+      });
+    }
+
     onSave({
       id: initialHabit ? initialHabit.id : undefined,
       title: title.trim(),
@@ -177,12 +215,13 @@ export const HabitModal: React.FC<HabitModalProps> = ({
       hideTitle,
       featured: featured && featuredAllowed,
       period,
-      // Hábito a evitar não tem lembrete individual, meta do Pomo nem meta semanal
+      // Hábito a evitar não tem lembrete individual, meta do Pomo, meta de quantidade nem meta semanal
       reminderTime: reminderEnabled && kind === 'build' && isValidTime(reminderTime) ? reminderTime : undefined,
       kind,
-      pomoGoal: goalEnabled && kind === 'build'
+      pomoGoal: goalEnabled && amountMode === 'binary' && kind === 'build'
         ? normalizePomoGoal({ type: goalType, target: goalType === 'minutes' ? goalMinutes : goalSessions })
         : undefined,
+      amountGoal,
       frequency: [...frequency].sort(),
       weeklyTarget: scheduleMode === 'weekly' && kind === 'build' ? weeklyTarget : undefined,
       archived: initialHabit ? initialHabit.archived : false,
@@ -754,6 +793,107 @@ export const HabitModal: React.FC<HabitModalProps> = ({
 
           {kind === 'build' && (
             <>
+          {/* Tipo de meta: feito ou não, quantidade ou tempo */}
+          <div className="space-y-2">
+            <span id="habit-amount-mode-label" className="block font-medium text-zinc-700 dark:text-zinc-300">
+              Tipo de meta
+            </span>
+            <div role="radiogroup" aria-labelledby="habit-amount-mode-label" className="grid grid-cols-3 gap-1.5">
+              {([
+                { value: 'binary', label: 'Feito ou não' },
+                { value: 'count', label: 'Quantidade' },
+                { value: 'minutes', label: 'Tempo' }
+              ] as const).map((opt) => {
+                const disabled = goalEnabled && opt.value !== 'binary';
+                return (
+                  <button
+                    type="button"
+                    key={opt.value}
+                    role="radio"
+                    aria-checked={amountMode === opt.value}
+                    disabled={disabled}
+                    onClick={() => setAmountMode(opt.value)}
+                    className={`min-h-[44px] px-2 rounded-xl text-xs font-mono border transition-all disabled:opacity-40 disabled:cursor-not-allowed ${
+                      amountMode === opt.value
+                        ? 'bg-zinc-950 text-zinc-50 border-zinc-950 dark:bg-zinc-50 dark:text-zinc-950 dark:border-zinc-50 font-semibold'
+                        : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {goalEnabled && (
+              <p className="text-[11px] text-zinc-600 dark:text-zinc-400 leading-relaxed">
+                Desative a Meta com Pomo para usar meta de quantidade ou tempo.
+              </p>
+            )}
+
+            {!goalEnabled && amountMode !== 'binary' && (
+              <div className="p-3 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/40 space-y-2.5">
+                {amountMode === 'count' ? (
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label htmlFor="habit-amount-target" className="block font-medium mb-1 text-zinc-700 dark:text-zinc-300">
+                        Meta diária *
+                      </label>
+                      <input
+                        id="habit-amount-target"
+                        type="number"
+                        inputMode="numeric"
+                        min={MIN_AMOUNT_TARGET}
+                        max={MAX_AMOUNT_TARGET}
+                        required
+                        placeholder={String(DEFAULT_COUNT_TARGET)}
+                        value={countTarget}
+                        onChange={(e) => setCountTarget(e.target.value)}
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 focus:outline-none focus:ring-1 focus:ring-zinc-950 dark:focus:ring-zinc-50 text-xs font-mono tabular-nums"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="habit-amount-unit" className="block font-medium mb-1 text-zinc-700 dark:text-zinc-300">
+                        Unidade (opcional)
+                      </label>
+                      <input
+                        id="habit-amount-unit"
+                        type={discreet ? 'password' : 'text'}
+                        autoComplete="off"
+                        maxLength={AMOUNT_UNIT_MAX}
+                        placeholder="Ex: copos"
+                        value={amountUnit}
+                        onChange={(e) => setAmountUnit(e.target.value)}
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 focus:outline-none focus:ring-1 focus:ring-zinc-950 dark:focus:ring-zinc-50 text-xs"
+                      />
+                    </div>
+                  </div>
+                ) : (
+                  <div>
+                    <label htmlFor="habit-amount-target" className="block font-medium mb-1 text-zinc-700 dark:text-zinc-300">
+                      Meta diária (minutos) *
+                    </label>
+                    <input
+                      id="habit-amount-target"
+                      type="number"
+                      inputMode="numeric"
+                      min={MIN_AMOUNT_TARGET}
+                      max={MAX_AMOUNT_TARGET}
+                      required
+                      placeholder={String(DEFAULT_MINUTES_TARGET)}
+                      value={minutesTarget}
+                      onChange={(e) => setMinutesTarget(e.target.value)}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 focus:outline-none focus:ring-1 focus:ring-zinc-950 dark:focus:ring-zinc-50 text-xs font-mono tabular-nums"
+                    />
+                  </div>
+                )}
+                <p className="text-[11px] text-zinc-600 dark:text-zinc-400 leading-relaxed">
+                  O hábito conta como concluído quando o progresso do dia atinge a meta.
+                </p>
+              </div>
+              )}
+            </div>
+
           {/* Lembrete */}
           <div
             className={`p-3 rounded-2xl border space-y-3 transition-colors ${
@@ -815,8 +955,9 @@ export const HabitModal: React.FC<HabitModalProps> = ({
               type="button"
               role="switch"
               aria-checked={goalEnabled}
+              disabled={amountMode !== 'binary'}
               onClick={() => setGoalEnabled(!goalEnabled)}
-              className="w-full min-h-[44px] flex items-center justify-between gap-3 text-left"
+              className="w-full min-h-[44px] flex items-center justify-between gap-3 text-left disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <span>
                 <span className="block font-medium text-xs">Meta com Pomo</span>
@@ -837,9 +978,15 @@ export const HabitModal: React.FC<HabitModalProps> = ({
               </span>
             </button>
 
+            {amountMode !== 'binary' && (
+              <p className="text-[11px] text-zinc-600 dark:text-zinc-400 leading-relaxed">
+                Desative a meta de quantidade ou tempo para usar a Meta com Pomo.
+              </p>
+            )}
+
             {goalEnabled && (
               <>
-                <div role="radiogroup" aria-label="Tipo de meta" className="grid grid-cols-2 gap-1.5">
+                <div role="radiogroup" aria-label="Tipo de meta do Pomo" className="grid grid-cols-2 gap-1.5">
                   {(['minutes', 'sessions'] as const).map((type) => (
                     <button
                       type="button"

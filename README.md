@@ -33,6 +33,7 @@ O **MONO // HABITS** foi desenhado com um princípio radical: **eliminar o ruíd
    - Cálculo automático de sequências (*streaks*) consecutivas, melhores marcas e dias de tolerância (*graces*).
    - Suporte a hábitos de ação (positivos) e hábitos de evitação (*avoidance*).
    - Hábitos com frequência semanal: configuração de metas de dias por semana (1 a 7 vezes), com acompanhamento de progresso, sequências semanais (*weekly streak*) e histórico de cronograma de metas.
+   - Hábitos de quantidade e tempo: metas numéricas diárias (ex.: "8 copos", "30 min") com progresso parcial no cartão, edição direta do valor, preenchimento proporcional e conclusão automática ao atingir a meta.
    - Períodos do dia: agrupamento por turnos (Manhã, Tarde, Noite ou Qualquer hora) organizando hábitos na tela de Foco, com destaque automático para o período atual.
    - Categorias de hábitos: organização temática personalizável (categoria padrão 'Geral') para contagem e filtragem estruturada.
    - Hábitos em destaque (layout Bento): fixação de até 2 hábitos prioritários no topo do Foco, com células de destaque em grade bento e prioridade visual.

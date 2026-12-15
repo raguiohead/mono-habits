@@ -41,6 +41,49 @@ test.describe('Foco diário', () => {
     await expect(page.getByText('HÁBITOS DO DIA (5)')).toBeVisible();
     expect(await page.evaluate(() => (window as unknown as { __xss?: number }).__xss)).toBeUndefined();
   });
+
+  test('cria um hábito de quantidade, incrementa até a meta e desfaz ao reduzir', async ({ page }) => {
+    await openWithExamples(page);
+    await page.getByRole('button', { name: 'Criar novo hábito' }).click();
+    await page.locator('#habit-title').fill('Hidratação diária');
+    await page.getByRole('radio', { name: 'Quantidade' }).click();
+    await page.locator('#habit-amount-target').fill('3');
+    await page.locator('#habit-amount-unit').fill('copos');
+    await page.getByRole('button', { name: 'Criar Hábito' }).click();
+
+    await expect(page.getByText('HÁBITOS DO DIA (5)')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Editar progresso de Hidratação diária: 0/3 copos' })).toBeVisible();
+    await expect(progressText(page)).toContainText('0 de 5 hábitos concluídos, 0% do dia');
+
+    const plusBtn = page.getByRole('button', { name: 'Aumentar Hidratação diária em 1' });
+    const minusBtn = page.getByRole('button', { name: 'Diminuir Hidratação diária em 1' });
+
+    await plusBtn.click();
+    await expect(page.getByRole('button', { name: 'Editar progresso de Hidratação diária: 1/3 copos' })).toBeVisible();
+    await expect(progressText(page)).toContainText('0 de 5 hábitos concluídos, 0% do dia');
+
+    await plusBtn.click();
+    await plusBtn.click();
+    await expect(page.getByRole('button', { name: 'Editar progresso de Hidratação diária: 3/3 copos' })).toBeVisible();
+    await expect(progressText(page)).toContainText('1 de 5 hábitos concluídos, 20% do dia');
+
+    // Voltar abaixo da meta desfaz a conclusão do dia
+    await minusBtn.click();
+    await expect(page.getByRole('button', { name: 'Editar progresso de Hidratação diária: 2/3 copos' })).toBeVisible();
+    await expect(progressText(page)).toContainText('0 de 5 hábitos concluídos, 0% do dia');
+
+    // Tocar no rótulo permite digitar o valor direto
+    await page.getByRole('button', { name: 'Editar progresso de Hidratação diária: 2/3 copos' }).click();
+    const input = page.getByRole('spinbutton', { name: 'Valor atual de Hidratação diária' });
+    await input.fill('3');
+    await input.press('Enter');
+    await expect(page.getByRole('button', { name: 'Editar progresso de Hidratação diária: 3/3 copos' })).toBeVisible();
+    await expect(progressText(page)).toContainText('1 de 5 hábitos concluídos, 20% do dia');
+
+    // Modo Discreto oculta a unidade e mostra só os números
+    await page.getByRole('button', { name: 'Ativar modo discreto' }).click();
+    await expect(page.getByRole('button', { name: 'Editar progresso de Hábito oculto: 3/3' })).toBeVisible();
+  });
 });
 
 test.describe('Navegação e preferências', () => {
