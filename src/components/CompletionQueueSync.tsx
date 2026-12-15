@@ -1,14 +1,29 @@
 import React, { useEffect, useRef } from 'react';
+import { Capacitor, type PluginListenerHandle } from '@capacitor/core';
+import { LocalNotifications, type ActionPerformed } from '@capacitor/local-notifications';
 import { useHabits } from '@/context/HabitsContext';
 import { QUEUE_MESSAGE_TYPE, drainCompletions } from '@/lib/completionQueue';
+import {
+  HABIT_REMINDER_BASE_ID,
+  HABIT_REMINDER_MAX_DAYS,
+  HABIT_REMINDER_MAX_HABITS
+} from '@/lib/habitReminders';
+import {
+  HABIT_REMINDER_ACTION_TYPE_ID,
+  HABIT_REMINDER_COMPLETE_ACTION_ID,
+  ensureNativeHabitReminderActions
+} from '@/lib/notifications';
+
+const HABIT_REMINDER_END_ID = HABIT_REMINDER_BASE_ID + HABIT_REMINDER_MAX_DAYS * HABIT_REMINDER_MAX_HABITS;
 
 /**
  * Aplica as conclusões feitas pelo botão "Marcar como feito" da notificação.
- * O Service Worker grava a fila em IndexedDB; aqui ela é lida (e esvaziada) quando o app carrega,
- * quando o SW avisa que chegou item novo e quando o app volta ao primeiro plano.
+ * Na web, o Service Worker grava a fila em IndexedDB; aqui ela é lida (e esvaziada) quando o app
+ * carrega, quando o SW avisa que chegou item novo e quando o app volta ao primeiro plano.
+ * No app nativo (Android), escuta `localNotificationActionPerformed` do plugin LocalNotifications.
  */
 export const CompletionQueueSync: React.FC = () => {
-  const { initialLoaded, habits, completeHabit, showToast } = useHabits();
+  const { initialLoaded, habits, completeHabit, showToast, setActiveTab } = useHabits();
 
   // Refs para os ouvintes sempre usarem os dados mais recentes sem reassinar a cada mudança
   const habitsRef = useRef(habits);
@@ -17,6 +32,8 @@ export const CompletionQueueSync: React.FC = () => {
   completeRef.current = completeHabit;
   const toastRef = useRef(showToast);
   toastRef.current = showToast;
+  const setActiveTabRef = useRef(setActiveTab);
+  setActiveTabRef.current = setActiveTab;
   const busyRef = useRef(false);
 
   useEffect(() => {
@@ -56,6 +73,61 @@ export const CompletionQueueSync: React.FC = () => {
     return () => {
       navigator.serviceWorker?.removeEventListener('message', onMessage);
       document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [initialLoaded]);
+
+  // Caminho nativo (Android): ação "Marcar como feito" e toque na notificação de lembrete por hábito
+  useEffect(() => {
+    if (!initialLoaded || !Capacitor.isNativePlatform()) return;
+
+    let active = true;
+    let listenerHandle: PluginListenerHandle | null = null;
+
+    const handleAction = async (event: ActionPerformed) => {
+      const extra = (event.notification.extra ?? {}) as Record<string, unknown>;
+      const habitId = typeof extra.habitId === 'string' ? extra.habitId : null;
+      const dateKey = typeof extra.dateKey === 'string' ? extra.dateKey : null;
+
+      if (event.actionId === HABIT_REMINDER_COMPLETE_ACTION_ID && habitId && dateKey) {
+        if (!habitsRef.current.some((h) => h.id === habitId)) return;
+        try {
+          if (await completeRef.current(habitId, dateKey)) {
+            toastRef.current('Hábito marcado como feito pela notificação.');
+          }
+        } catch (err) {
+          console.warn('[Notificação] Falha ao concluir hábito pela notificação nativa:', err);
+        }
+        return;
+      }
+
+      const isHabitReminder =
+        event.notification.actionTypeId === HABIT_REMINDER_ACTION_TYPE_ID ||
+        habitId !== null ||
+        (event.notification.id >= HABIT_REMINDER_BASE_ID && event.notification.id < HABIT_REMINDER_END_ID);
+
+      if (event.actionId === 'tap' && isHabitReminder) {
+        setActiveTabRef.current('today');
+      }
+    };
+
+    void ensureNativeHabitReminderActions().catch(() => {});
+    void LocalNotifications.addListener('localNotificationActionPerformed', (event) => {
+      void handleAction(event);
+    })
+      .then((handle) => {
+        if (active) {
+          listenerHandle = handle;
+        } else {
+          void handle.remove();
+        }
+      })
+      .catch((err) => {
+        console.warn('[Notificação] Falha ao registrar ouvinte nativo:', err);
+      });
+
+    return () => {
+      active = false;
+      void listenerHandle?.remove();
     };
   }, [initialLoaded]);
 
