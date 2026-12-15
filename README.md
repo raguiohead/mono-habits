@@ -40,6 +40,7 @@ O **MONO // HABITS** foi desenhado com um princípio radical: **eliminar o ruíd
    - Capas personalizadas para hábitos: temas visuais monocromáticos padrão ou upload de imagem própria comprimida e enquadrada no cliente (sem necessidade de armazenamento na nuvem).
    - Descrições opcionais em hábitos: texto complementar (até 140 caracteres) higienizado automaticamente e ocultado quando o Modo Discreto está ativo.
    - **Widget Android:** widget de tela inicial redimensionável com check-in rápido dos hábitos de hoje, virada automática de data e proteção por Modo Discreto e PIN.
+   - **Linha do tempo do dia com Google Agenda (Beta):** alternância `Lista | Dia` no Foco exibindo em uma só linha do tempo (06:00–24:00) eventos do Google Agenda em modo somente leitura, hábitos com lembrete e tarefas com horário, com resolução de conflitos em até 3 colunas, cache offline de hoje e compatibilidade com Modo Discreto.
 2. **Modo Discreto (Privacidade Visual):**
    - Oculte nomes e descrições de hábitos sensíveis individualmente ou de todos de uma vez com um toque no botão de olho (`Eye`/`EyeOff`), exibindo apenas ícones neutros e categorias.
    - Agendamento automático opcional por janela de horário (ex.: das 22:00 às 07:00).
