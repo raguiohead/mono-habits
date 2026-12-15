@@ -7,6 +7,7 @@ import { buildWeeklySummary } from './weeklySummary';
 export type TextSize = 'normal' | 'large' | 'xlarge';
 export type FocusLayout = 'list' | 'bento' | 'gallery';
 export const FOCUS_LAYOUTS: readonly FocusLayout[] = ['list', 'bento', 'gallery'];
+export type FocusView = 'list' | 'day';
 export type DiscreetMode = 'off' | 'on' | 'auto';
 export type MotionPref = 'system' | 'reduce' | 'full';
 
@@ -23,6 +24,7 @@ export interface AppSettings {
   highContrast: boolean;
   // Aparência
   focusLayout: FocusLayout; // lista de hábitos do Foco
+  focusView: FocusView; // visão do Foco: lista ou linha do tempo do dia
   // Modo discreto global: oculta os títulos de todos os hábitos (e as descrições)
   discreetMode: DiscreetMode;
   discreetFrom: string; // 'HH:MM', início da janela do modo automático (pode cruzar a meia-noite)
@@ -48,6 +50,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   motion: 'system',
   highContrast: false,
   focusLayout: 'list',
+  focusView: 'list',
   discreetMode: 'off',
   discreetFrom: '22:00',
   discreetTo: '07:00',
@@ -95,6 +98,7 @@ export function sanitizeSettings(raw: unknown): AppSettings {
     motion: p.motion === 'reduce' || p.motion === 'full' ? p.motion : 'system',
     highContrast: bool(p.highContrast, d.highContrast),
     focusLayout: FOCUS_LAYOUTS.includes(p.focusLayout as FocusLayout) ? (p.focusLayout as FocusLayout) : 'list',
+    focusView: p.focusView === 'day' ? 'day' : 'list',
     discreetMode: p.discreetMode === 'on' || p.discreetMode === 'auto' ? p.discreetMode : 'off',
     discreetFrom: isValidTime(p.discreetFrom) ? p.discreetFrom : d.discreetFrom,
     discreetTo: isValidTime(p.discreetTo) ? p.discreetTo : d.discreetTo,

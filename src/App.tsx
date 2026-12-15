@@ -1,6 +1,7 @@
 import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { HabitsProvider, useHabits } from '@/context/HabitsContext';
 import { TasksProvider } from '@/context/TasksContext';
+import { CalendarProvider } from '@/context/CalendarContext';
 import { PomoProvider } from '@/context/PomoContext';
 import { SettingsProvider } from '@/context/SettingsContext';
 import { LockProvider } from '@/context/LockContext';
@@ -205,9 +206,11 @@ export default function App() {
       <LockProvider>
         <HabitsProvider>
           <TasksProvider>
-            <PomoProvider>
-              <MainContent />
-            </PomoProvider>
+            <CalendarProvider>
+              <PomoProvider>
+                <MainContent />
+              </PomoProvider>
+            </CalendarProvider>
           </TasksProvider>
         </HabitsProvider>
       </LockProvider>

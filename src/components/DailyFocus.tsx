@@ -3,6 +3,7 @@ import { Plus, Sparkles, Calendar, ChevronDown } from 'lucide-react';
 import { WeeklyStrip } from './WeeklyStrip';
 import { HabitItem } from './HabitItem';
 import { Monolith } from './Monolith';
+import { DayTimeline } from './DayTimeline';
 import { useHabits } from '@/context/HabitsContext';
 import { parseDateKey, formatFriendlyDate, toDateKey } from '@/lib/dateUtils';
 import {
@@ -87,7 +88,8 @@ export const DailyFocus: React.FC<DailyFocusProps> = ({
   const monolithLabel = useMemo(() => monolithAriaLabel(monolith), [monolith]);
 
   // Layout bento: grade de 2 colunas, com os hábitos em destaque ocupando a largura toda
-  const { settings } = useSettings();
+  const { settings, updateSettings } = useSettings();
+  const focusView = settings.focusView;
   const bento = settings.focusLayout === 'bento';
   const gallery = settings.focusLayout === 'gallery';
   const featured = useMemo(() => featuredIds(activeHabits), [activeHabits]);
@@ -148,7 +150,49 @@ export const DailyFocus: React.FC<DailyFocusProps> = ({
       {/* Fita Semanal */}
       <WeeklyStrip />
 
-      {/* Cabeçalho da Data & Barra de Progresso */}
+      {/* Alternância Lista | Dia */}
+      <div
+        role="tablist"
+        aria-label="Modo de visualização do Foco"
+        className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-zinc-100 dark:bg-zinc-800/80 border border-zinc-200 dark:border-zinc-800"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={focusView === 'list'}
+          onClick={() => updateSettings({ focusView: 'list' })}
+          className={`min-h-[44px] rounded-lg text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950 dark:focus-visible:ring-zinc-50 ${
+            focusView === 'list'
+              ? 'bg-white dark:bg-zinc-900 text-zinc-950 dark:text-zinc-50 font-semibold shadow-xs'
+              : 'font-medium text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-50'
+          }`}
+        >
+          Lista
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={focusView === 'day'}
+          onClick={() => updateSettings({ focusView: 'day' })}
+          className={`min-h-[44px] rounded-lg text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950 dark:focus-visible:ring-zinc-50 ${
+            focusView === 'day'
+              ? 'bg-white dark:bg-zinc-900 text-zinc-950 dark:text-zinc-50 font-semibold shadow-xs'
+              : 'font-medium text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-50'
+          }`}
+        >
+          Dia
+        </button>
+      </div>
+
+      {focusView === 'day' ? (
+        <DayTimeline
+          selectedDateKey={selectedDateKey}
+          now={now}
+          onOpenEditModal={onOpenEditModal}
+        />
+      ) : (
+        <>
+          {/* Cabeçalho da Data & Barra de Progresso */}
       <div className="p-4 sm:p-5 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/60 shadow-xs space-y-3">
         <div className="flex items-center justify-between gap-4">
           <div className="min-w-0 flex-1 space-y-3">
@@ -303,6 +347,8 @@ export const DailyFocus: React.FC<DailyFocusProps> = ({
           </div>
         )}
       </div>
+        </>
+      )}
     </div>
   );
 };
