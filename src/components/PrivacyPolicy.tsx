@@ -140,7 +140,7 @@ export const PrivacyContent: React.FC = () => (
 
     <Section title="7. Retenção e exclusão">
       <p>
-        Mantemos seus dados enquanto você usar o app. Em Configurações &gt; Dados e privacidade
+        Mantemos seus dados enquanto você usar o app. Em Configurações &gt; Dados
         você pode exportar tudo em JSON, apagar os dados deste dispositivo e excluir sua conta,
         o que remove definitivamente os dados da nuvem e o seu acesso.
       </p>

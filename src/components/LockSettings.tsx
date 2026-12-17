@@ -127,7 +127,7 @@ export const LockSettings: React.FC = () => {
       <span id="lock-settings-title" className="sr-only">
         Privacidade: bloqueio do app
       </span>
-      <SectionTitle icon={<Lock className="w-3.5 h-3.5" />}>Privacidade · bloqueio do app</SectionTitle>
+      <SectionTitle icon={<Lock className="w-3.5 h-3.5" />}>Bloqueio do app</SectionTitle>
 
       <Switch
         label="Bloquear o app com PIN"

@@ -92,6 +92,7 @@ test.describe('Linha do tempo do dia (visão Dia)', () => {
 
     // Abre Configurações e verifica a seção Google Agenda + desconectar limpa cache
     await page.getByRole('button', { name: /Configurações/ }).click();
+    await page.getByRole('button', { name: /Integrações/ }).click();
     await expect(page.getByRole('heading', { name: /Google Agenda/ })).toBeVisible();
     await page.getByRole('button', { name: 'Desconectar Google Agenda' }).click();
 
