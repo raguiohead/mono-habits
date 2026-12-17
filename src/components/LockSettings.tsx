@@ -207,7 +207,7 @@ export const LockSettings: React.FC = () => {
           {lock.biometricSupported && (
             <Switch
               label="Desbloquear com biometria"
-              description="Usa a biometria ou o bloqueio de tela do aparelho (WebAuthn). O PIN continua valendo."
+              description="Usa a biometria ou o bloqueio de tela do aparelho. O PIN continua valendo."
               checked={lock.biometricEnabled}
               onChange={(on) => void toggleBiometric(on)}
             />
