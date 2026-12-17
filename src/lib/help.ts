@@ -31,7 +31,7 @@ export const FAQ: FaqItem[] = [
     category: 'habitos',
     question: 'O que é o dia de graça?',
     answer:
-      'Perdoa um dia sem quebrar a ofensiva. Ele não conta como concluído: só impede que a sequência volte a zero. Cada hábito tem um limite por mês, que você muda em Configurações > Ofensiva (0, 1 ou 2).'
+      'Perdoa um dia sem quebrar a ofensiva. Ele não conta como concluído: só impede que a sequência volte a zero. Cada hábito tem um limite por mês, que você muda em Configurações > Hábitos e ofensiva (0, 1 ou 2).'
   },
   {
     id: 'meta-semanal',
@@ -59,14 +59,14 @@ export const FAQ: FaqItem[] = [
     category: 'habitos',
     question: 'Como esconder o nome de um hábito?',
     answer:
-      'Toque no ícone de olho no cartão do hábito, ou ative "Modo Discreto" ao editá-lo. O nome fica oculto na tela e nas notificações, e só o ícone e a categoria aparecem. Para ocultar todos de uma vez, use o botão de olho no topo ou ligue o Modo discreto em Configurações (ele também pode ser automático por horário, como das 22:00 às 07:00).'
+      'Toque no ícone de olho no cartão do hábito, ou ative "Modo Discreto" ao editá-lo. O nome fica oculto na tela e nas notificações, e só o ícone e a categoria aparecem. Para ocultar todos de uma vez, use o botão de olho no topo ou ligue o Modo discreto em Configurações > Privacidade e bloqueio (ele também pode ser automático por horário, como das 22:00 às 07:00).'
   },
   {
     id: 'destaque',
     category: 'habitos',
     question: 'Para que serve "Destacar (fixar no topo)"?',
     answer:
-      'Até 2 hábitos podem ficar fixados no topo do Foco, com um alfinete. Em Configurações > Aparência você escolhe entre os layouts Lista, Bento (grade, com os destacados em largura total) e Capas (galeria).'
+      'Até 2 hábitos podem ficar fixados no topo do Foco, com um alfinete. Em Configurações > Aparência e acessibilidade você escolhe entre os layouts Lista, Bento (grade, com os destacados em largura total) e Capas (galeria).'
   },
   {
     id: 'marcos',
@@ -115,35 +115,35 @@ export const FAQ: FaqItem[] = [
     category: 'conta',
     question: 'O app coleta estatísticas ou envia avisos por push?',
     answer:
-      'Só se você ligar, em Configurações: "Estatísticas de uso anônimas" (contagens como a aba aberta, sem nomes de hábitos, notas ou dados da conta) e "Novidades do app (push)". Os dois começam desligados e podem ser desligados quando quiser.'
+      'Só se você ligar, em Configurações > Privacidade e bloqueio e > Notificações: "Estatísticas de uso anônimas" (contagens como a aba aberta, sem nomes de hábitos, notas ou dados da conta) e "Novidades do app (push)". Os dois começam desligados e podem ser desligados quando quiser.'
   },
   {
     id: 'dados',
     category: 'conta',
     question: 'Como exporto ou apago meus dados?',
     answer:
-      'Em Configurações > Dados e privacidade você exporta tudo em um arquivo, apaga os dados deste aparelho ou exclui a conta e os dados da nuvem.'
+      'Em Configurações > Dados você exporta tudo em um arquivo, apaga os dados deste aparelho ou exclui a conta e os dados da nuvem.'
   },
   {
     id: 'bloqueio',
     category: 'conta',
     question: 'Posso proteger o app com PIN ou biometria?',
     answer:
-      'Sim, em Configurações > Dados e privacidade. O bloqueio é local ao aparelho: se esquecer o PIN, apagar os dados deste aparelho remove o bloqueio.'
+      'Sim, em Configurações > Privacidade e bloqueio. O bloqueio é local ao aparelho: se esquecer o PIN, apagar os dados deste aparelho remove o bloqueio.'
   },
   {
     id: 'atualizar-android',
     category: 'conta',
     question: 'Como atualizo o app no Android?',
     answer:
-      'Quando sair uma nova versão, o app mostra um aviso ao abrir (ou toque em "Verificar atualizações" nas Configurações). Toque em "Baixar" para baixar o arquivo APK pelo navegador, abra o arquivo concluído e toque em "Instalar" (na primeira vez, permita instalar apps de fontes desconhecidas para o navegador). Seus hábitos e dados ficam preservados no aparelho e na conta.'
+      'Quando sair uma nova versão, o app mostra um aviso ao abrir (ou toque em "Verificar atualizações" em Configurações > Ajuda e sobre). Toque em "Baixar" para baixar o arquivo APK pelo navegador, abra o arquivo concluído e toque em "Instalar" (na primeira vez, permita instalar apps de fontes desconhecidas para o navegador). Seus hábitos e dados ficam preservados no aparelho e na conta.'
   },
   {
     id: 'android-app-nao-instalado',
     category: 'conta',
     question: 'Apareceu "App não instalado" ao atualizar para a 1.2.0. E agora?',
     answer:
-      'A versão 1.2.0 passou a usar uma nova assinatura, mais segura, então quem tinha a 1.1.0 ou anterior precisa desinstalar o app uma única vez antes de instalar a nova. Antes de desinstalar, entre com a Conta Google nas Configurações para que seus hábitos fiquem salvos na nuvem: o que só existe no aparelho é apagado junto com o app. Depois de instalar a 1.2.0, entre com a mesma conta e tudo volta. As próximas atualizações instalam por cima normalmente.'
+      'A versão 1.2.0 passou a usar uma nova assinatura, mais segura, então quem tinha a 1.1.0 ou anterior precisa desinstalar o app uma única vez antes de instalar a nova. Antes de desinstalar, entre com a Conta Google em Configurações > Conta para que seus hábitos fiquem salvos na nuvem: o que só existe no aparelho é apagado junto com o app. Depois de instalar a 1.2.0, entre com a mesma conta e tudo volta. As próximas atualizações instalam por cima normalmente.'
   }
 ];
 

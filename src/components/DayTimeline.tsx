@@ -337,7 +337,7 @@ export const DayTimeline: React.FC<DayTimelineProps> = ({
       >
         {timeline.timed.length === 0 && (
           <p className="text-[11px] text-zinc-600 dark:text-zinc-400 pb-3 mb-2 border-b border-zinc-200/70 dark:border-zinc-800 leading-relaxed">
-            Sem itens com horário neste dia. Defina um lembrete em um hábito, um horário em uma tarefa ou conecte o Google Agenda nas Configurações.
+            Sem itens com horário neste dia. Defina um lembrete em um hábito, um horário em uma tarefa ou conecte o Google Agenda em Configurações &gt; Integrações.
           </p>
         )}
 
