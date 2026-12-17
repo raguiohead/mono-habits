@@ -24,6 +24,7 @@ const config: CapacitorConfig = {
       showSpinner: false,
     },
     LocalNotifications: {
+      smallIcon: 'ic_stat_notification',
       iconColor: '#FFFFFF',
     },
     FirebaseAuthentication: {
