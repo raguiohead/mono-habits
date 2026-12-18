@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Plus, Edit3, Archive, RotateCcw, Trash2, Eye, EyeOff } from 'lucide-react';
+import { Plus, Edit3, Archive, RotateCcw, Trash2, Eye, EyeOff, Bell } from 'lucide-react';
 import { useHabits } from '@/context/HabitsContext';
 import { HabitIcon } from './HabitIcon';
 import { HabitCover } from './HabitCover';
@@ -9,6 +9,7 @@ import { useDiscreet } from '@/context/SettingsContext';
 import { MILESTONES, getHabitMilestones } from '@/lib/milestones';
 import { categoryKey, getCategoryCounts } from '@/lib/categories';
 import { hasWeeklyTarget, targetForWeek, weekStartKey } from '@/lib/weekly';
+import { isValidTime } from '@/lib/settings';
 
 interface ManageHabitsProps {
   onOpenCreateModal: () => void;
@@ -223,9 +224,21 @@ export const ManageHabits: React.FC<ManageHabitsProps> = ({
                       {habit.category}
                     </span>
                     <span className="text-[10px] text-zinc-400 dark:text-zinc-600">•</span>
-                    <span className="text-[11px] font-mono text-zinc-600 dark:text-zinc-400 truncate">
-                      {habit.kind === 'avoid' ? 'Evitar · ' : ''}
-                      {hasWeeklyTarget(habit) ? weeklyLabel(habit) : formatFrequency(habit.frequency)}
+                    <span className="inline-flex items-center gap-1 text-[11px] font-mono text-zinc-600 dark:text-zinc-400 min-w-0">
+                      <span className="truncate">
+                        {habit.kind === 'avoid' ? 'Evitar · ' : ''}
+                        {hasWeeklyTarget(habit) ? weeklyLabel(habit) : formatFrequency(habit.frequency)}
+                      </span>
+                      {habit.kind !== 'avoid' && isValidTime(habit.reminderTime) && (
+                        <span
+                          className="inline-flex items-center gap-1 shrink-0 tabular-nums"
+                          aria-label={`Lembrete às ${habit.reminderTime}`}
+                        >
+                          <span aria-hidden="true">·</span>
+                          <Bell className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                          <span>{habit.reminderTime}</span>
+                        </span>
+                      )}
                     </span>
                   </div>
                   <MilestoneRow habit={habit} />

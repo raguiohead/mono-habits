@@ -31,7 +31,7 @@ export const FAQ: FaqItem[] = [
     category: 'habitos',
     question: 'O que é o dia de graça?',
     answer:
-      'Perdoa um dia sem quebrar a ofensiva. Ele não conta como concluído: só impede que a sequência volte a zero. Cada hábito tem um limite por mês, que você muda em Configurações > Ofensiva (0, 1 ou 2).'
+      'Perdoa um dia sem quebrar a ofensiva. Ele não conta como concluído: só impede que a sequência volte a zero. Cada hábito tem um limite por mês, que você muda em Configurações > Hábitos e ofensiva (0, 1 ou 2).'
   },
   {
     id: 'meta-semanal',
@@ -59,14 +59,14 @@ export const FAQ: FaqItem[] = [
     category: 'habitos',
     question: 'Como esconder o nome de um hábito?',
     answer:
-      'Toque no ícone de olho no cartão do hábito, ou ative "Modo Discreto" ao editá-lo. O nome fica oculto na tela e nas notificações, e só o ícone e a categoria aparecem. Para ocultar todos de uma vez, use o botão de olho no topo ou ligue o Modo discreto em Configurações (ele também pode ser automático por horário, como das 22:00 às 07:00).'
+      'Toque no ícone de olho no cartão do hábito, ou ative "Modo Discreto" ao editá-lo. O nome fica oculto na tela e nas notificações, e só o ícone e a categoria aparecem. Para ocultar todos de uma vez, use o botão de olho no topo ou ligue o Modo discreto em Configurações > Privacidade e bloqueio (ele também pode ser automático por horário, como das 22:00 às 07:00).'
   },
   {
     id: 'destaque',
     category: 'habitos',
     question: 'Para que serve "Destacar (fixar no topo)"?',
     answer:
-      'Até 2 hábitos podem ficar fixados no topo do Foco, com um alfinete. Em Configurações > Aparência você escolhe entre os layouts Lista, Bento (grade, com os destacados em largura total) e Capas (galeria).'
+      'Até 2 hábitos podem ficar fixados no topo do Foco, com um alfinete. Em Configurações > Aparência e acessibilidade você escolhe entre os layouts Lista, Bento (grade, com os destacados em largura total) e Capas (galeria).'
   },
   {
     id: 'marcos',
@@ -97,6 +97,55 @@ export const FAQ: FaqItem[] = [
       'Você pode cadastrar tarefas pontuais com estimativa de pomos e vinculá-las ao foco. Ao concluir as sessões planejadas, o app pergunta se a tarefa foi finalizada ou se você prefere adicionar mais pomos de foco. A sincronização com o Google Tasks está em beta (recurso em teste): durante a conexão, o Google pode exibir um aviso de app não verificado porque o processo de verificação OAuth do Google ainda está em andamento; isso deixa de aparecer assim que a verificação for concluída.'
   },
   {
+    id: 'quantidade',
+    category: 'habitos',
+    question: 'Dá para ter meta de quantidade ou de tempo?',
+    answer:
+      'Sim. Ao criar ou editar um hábito, em "Tipo de meta", escolha Quantidade (por exemplo, 8 copos) ou Tempo (por exemplo, 30 min). No Foco, use os botões − e + ou toque no número para digitar. O hábito conta como concluído quando o progresso do dia atinge a meta.'
+  },
+  {
+    id: 'lembrete-habito',
+    category: 'habitos',
+    question: 'Posso ter um lembrete para cada hábito?',
+    answer:
+      'Sim. Ao criar ou editar um hábito, ligue "Lembrar neste horário" e escolha a hora. O aviso chega nos dias em que o hábito está previsto. Com o PIN ou o Modo discreto ligados, ele mostra só "Hora de um hábito", sem o nome. No Android, o sistema pode atrasar o aviso em alguns minutos para economizar bateria.'
+  },
+  {
+    id: 'monolito',
+    category: 'habitos',
+    question: 'O que é o Monólito?',
+    answer:
+      'É uma peça que cresce uma camada a cada tantos check-ins que você acumula, e nunca perde camadas. A nitidez mostra como foram os últimos 7 dias: quanto mais você cumpre, mais nítido ele fica. Aparece no Foco, no Grafo e nos cartões de compartilhar.'
+  },
+  {
+    id: 'replanejar',
+    category: 'habitos',
+    question: 'O que é o aviso "Replanejar" no Foco?',
+    answer:
+      'Aparece quando há tarefas atrasadas, um hábito perdido ontem que ainda pode usar um dia de graça, ou, a partir das 20h, tarefas de hoje ainda abertas. Em "Replanejar" você escolhe para cada tarefa Hoje, Amanhã ou Sem data, e liga o dia de graça só se quiser. Logo depois de aplicar, dá para desfazer pelo aviso na parte de baixo da tela.'
+  },
+  {
+    id: 'linha-do-tempo',
+    category: 'habitos',
+    question: 'O que é a visão Dia no Foco?',
+    answer:
+      'É uma linha do tempo com os hábitos que têm lembrete, as tarefas com horário e, se você conectar, os eventos do Google Agenda (somente leitura, em beta). Para conectar a agenda, vá em Configurações > Integrações.'
+  },
+  {
+    id: 'widget',
+    category: 'habitos',
+    question: 'Tem widget para a tela inicial?',
+    answer:
+      'No Android, sim. Segure na tela inicial, toque em Widgets e escolha "MONO // HABITS · Hoje". Ele mostra o progresso do dia e permite marcar um hábito como feito sem abrir o app (para desmarcar, use o app). Com o PIN ou o Modo discreto ligados, ele mostra só o progresso, sem a lista.'
+  },
+  {
+    id: 'captura-rapida',
+    category: 'pomo',
+    question: 'Como criar uma tarefa rápido?',
+    answer:
+      'Toque no + da barra inferior e escolha Tarefa, ou segure o ícone do app no Android e toque em "Nova tarefa". Escreva do jeito que falaria: "ligar para o banco amanhã 19h 2p" vira uma tarefa para amanhã às 19:00 com 2 pomos. O app entende hoje, amanhã, dias da semana, datas (18/12) e horários (19h, às 7).'
+  },
+  {
     id: 'conta-precisa',
     category: 'conta',
     question: 'Preciso de conta para usar?',
@@ -108,42 +157,42 @@ export const FAQ: FaqItem[] = [
     category: 'conta',
     question: 'Como funcionam os lembretes?',
     answer:
-      'O lembrete diário é local, sem servidor, e não mostra nomes de hábitos. No app Android, os lembretes e o fim do Pomo são agendados no sistema e funcionam mesmo com o app fechado; na web, disparam enquanto o app está aberto ou instalado. Ative em Configurações > Notificações.'
+      'O lembrete diário é local, sem servidor, e não mostra nomes de hábitos. Cada hábito também pode ter o seu lembrete (veja "Posso ter um lembrete para cada hábito?"). No app Android, os lembretes e o fim do Pomo são agendados no sistema e funcionam mesmo com o app fechado; na web, disparam enquanto o app está aberto ou instalado. Ative em Configurações > Notificações.'
   },
   {
     id: 'estatisticas',
     category: 'conta',
     question: 'O app coleta estatísticas ou envia avisos por push?',
     answer:
-      'Só se você ligar, em Configurações: "Estatísticas de uso anônimas" (contagens como a aba aberta, sem nomes de hábitos, notas ou dados da conta) e "Novidades do app (push)". Os dois começam desligados e podem ser desligados quando quiser.'
+      'Só se você ligar, em Configurações > Privacidade e bloqueio e > Notificações: "Estatísticas de uso anônimas" (contagens como a aba aberta, sem nomes de hábitos, notas ou dados da conta) e "Novidades do app (push)". Os dois começam desligados e podem ser desligados quando quiser.'
   },
   {
     id: 'dados',
     category: 'conta',
     question: 'Como exporto ou apago meus dados?',
     answer:
-      'Em Configurações > Dados e privacidade você exporta tudo em um arquivo, apaga os dados deste aparelho ou exclui a conta e os dados da nuvem.'
+      'Em Configurações > Dados você exporta tudo em um arquivo, apaga os dados deste aparelho ou exclui a conta e os dados da nuvem.'
   },
   {
     id: 'bloqueio',
     category: 'conta',
     question: 'Posso proteger o app com PIN ou biometria?',
     answer:
-      'Sim, em Configurações > Dados e privacidade. O bloqueio é local ao aparelho: se esquecer o PIN, apagar os dados deste aparelho remove o bloqueio.'
+      'Sim, em Configurações > Privacidade e bloqueio. O bloqueio é local ao aparelho: se esquecer o PIN, apagar os dados deste aparelho remove o bloqueio.'
   },
   {
     id: 'atualizar-android',
     category: 'conta',
     question: 'Como atualizo o app no Android?',
     answer:
-      'Quando sair uma nova versão, o app mostra um aviso ao abrir (ou toque em "Verificar atualizações" nas Configurações). Toque em "Baixar" para baixar o arquivo APK pelo navegador, abra o arquivo concluído e toque em "Instalar" (na primeira vez, permita instalar apps de fontes desconhecidas para o navegador). Seus hábitos e dados ficam preservados no aparelho e na conta.'
+      'Quando sair uma nova versão, o app mostra um aviso ao abrir (ou toque em "Verificar atualizações" em Configurações > Ajuda e sobre). Toque em "Baixar" para baixar o arquivo APK pelo navegador, abra o arquivo concluído e toque em "Instalar" (na primeira vez, permita instalar apps de fontes desconhecidas para o navegador). Seus hábitos e dados ficam preservados no aparelho e na conta.'
   },
   {
     id: 'android-app-nao-instalado',
     category: 'conta',
     question: 'Apareceu "App não instalado" ao atualizar para a 1.2.0. E agora?',
     answer:
-      'A versão 1.2.0 passou a usar uma nova assinatura, mais segura, então quem tinha a 1.1.0 ou anterior precisa desinstalar o app uma única vez antes de instalar a nova. Antes de desinstalar, entre com a Conta Google nas Configurações para que seus hábitos fiquem salvos na nuvem: o que só existe no aparelho é apagado junto com o app. Depois de instalar a 1.2.0, entre com a mesma conta e tudo volta. As próximas atualizações instalam por cima normalmente.'
+      'A versão 1.2.0 passou a usar uma nova assinatura, mais segura, então quem tinha a 1.1.0 ou anterior precisa desinstalar o app uma única vez antes de instalar a nova. Antes de desinstalar, entre com a Conta Google em Configurações > Conta para que seus hábitos fiquem salvos na nuvem: o que só existe no aparelho é apagado junto com o app. Depois de instalar a 1.2.0, entre com a mesma conta e tudo volta. As próximas atualizações instalam por cima normalmente.'
   }
 ];
 
@@ -158,6 +207,9 @@ export const GLOSSARY: GlossaryItem[] = [
   { term: 'Modo Discreto', definition: 'Oculta o nome (e a descrição) dos hábitos: de um hábito, ou de todos, de forma manual ou automática por horário.' },
   { term: 'Destaque', definition: 'Hábito fixado no topo do Foco (até 2).' },
   { term: 'Meta do Pomo', definition: 'Tempo ou sessões de foco exigidos antes de poder marcar o hábito.' },
+  { term: 'Monólito', definition: 'Peça que ganha camadas com os check-ins acumulados; a nitidez reflete os últimos 7 dias.' },
+  { term: 'Meta de quantidade', definition: 'Hábito concluído ao atingir um número no dia (copos, páginas) ou um tempo em minutos.' },
+  { term: 'Replanejar', definition: 'Levar tarefas atrasadas para hoje, amanhã ou sem data, e usar dias de graça se quiser.' },
   { term: 'Local-first', definition: 'Seus dados ficam primeiro no aparelho; a nuvem é opcional.' }
 ];
 

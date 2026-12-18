@@ -3,7 +3,10 @@ import { BarChart2, Flame, Target, Award, Calendar, ChevronLeft, ChevronRight, S
 import { useHabits } from '@/context/HabitsContext';
 import { useDiscreet } from '@/context/SettingsContext';
 import { ShareModal, type ShareCardOption } from './ShareModal';
+import { Monolith } from './Monolith';
 import { buildWrappedCards, buildWrappedStats, dataSpanDays, isWrappedAvailable, toGridDays, wrappedPeriod } from '@/lib/shareImage';
+import { monolithAriaLabel, monolithClaritySummary, monolithState } from '@/lib/monolith';
+import { loadMonolithSeen } from '@/lib/storage';
 import {
   generateHeatmapDays,
   calculateRetentionRate,
@@ -66,7 +69,7 @@ function bucketLabel(bucket: GraphBucket, index: number, total: number, range: G
 }
 
 export const ConsistencyView: React.FC = () => {
-  const { activeHabits, logs, graces, slips, pomoSessions, darkMode, setSelectedDateKey, setActiveTab } = useHabits();
+  const { habits, activeHabits, logs, graces, slips, pomoSessions, darkMode, setSelectedDateKey, setActiveTab } = useHabits();
   const { active: discreet } = useDiscreet();
   const [shareMode, setShareMode] = useState<'grid' | 'wrapped' | null>(null);
   const [range, setRange] = useState<GraphRange>(() => loadRange());
@@ -123,9 +126,17 @@ export const ConsistencyView: React.FC = () => {
     () => getBestCurrentStreak(activeHabits, logs, today, graces, slips),
     [activeHabits, logs, today, graces, slips]
   );
+  const monolith = useMemo(
+    () => monolithState({ habits, logs, slips, graces, today, seenLevel: loadMonolithSeen() }),
+    [habits, logs, slips, graces, today]
+  );
 
   // Compartilhar: cartão da grade do período escolhido (sem nomes de hábitos)
   const theme = darkMode ? 'dark' : 'light';
+  const shareMonolith = useMemo(
+    () => ({ level: monolith.level, clarity: monolith.clarity }),
+    [monolith.level, monolith.clarity]
+  );
   const gridOptions = useMemo<ShareCardOption[]>(
     () => [
       {
@@ -138,11 +149,12 @@ export const ConsistencyView: React.FC = () => {
           days: toGridDays(days),
           rate: periodRate,
           bestStreak,
+          monolith: shareMonolith,
           ...(habitCount !== undefined ? { habitCount } : {})
         })
       }
     ],
-    [rangeInfo.long, range, theme, days, periodRate, bestStreak]
+    [rangeInfo.long, range, theme, days, periodRate, bestStreak, shareMonolith]
   );
 
   // Wrapped: em dezembro ou com 60+ dias de dados
@@ -164,9 +176,10 @@ export const ConsistencyView: React.FC = () => {
     return labels.map((label, i) => ({
       label,
       filename: `mono-habits-wrapped-${i + 1}.png`,
-      build: (habitCount: number | undefined) => buildWrappedCards(theme, periodLabel, yearDays, rate, stats, habitCount)[i]
+      build: (habitCount: number | undefined) =>
+        buildWrappedCards(theme, periodLabel, yearDays, rate, stats, habitCount, shareMonolith)[i]
     }));
-  }, [shareMode, today, activeHabits, logs, graces, slips, pomoSessions, bestStreak, theme]);
+  }, [shareMode, today, activeHabits, logs, graces, slips, pomoSessions, bestStreak, theme, shareMonolith]);
 
   const buckets = useMemo(() => aggregateBuckets(days, getBucketSize(range)), [days, range]);
   const weeks = useMemo(() => toWeeks(days), [days]);
@@ -231,6 +244,65 @@ export const ConsistencyView: React.FC = () => {
 
   return (
     <div className="space-y-6">
+      {/* Monólito: recompensa visual cumulativa + nitidez da última semana */}
+      <section
+        aria-label="Monólito"
+        className="p-4 sm:p-6 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/60 shadow-xs"
+      >
+        <div className="flex flex-col sm:flex-row items-center gap-5">
+          <div className="shrink-0 flex items-center justify-center">
+            <Monolith
+              level={monolith.level}
+              clarity={monolith.clarity}
+              size={160}
+              label={monolithAriaLabel(monolith)}
+            />
+          </div>
+
+          <div className="w-full flex-1 space-y-3">
+            <div>
+              <h3 className="text-xs font-mono uppercase tracking-wider text-zinc-600 dark:text-zinc-400">
+                Monólito
+              </h3>
+              <p className="text-xs text-zinc-700 dark:text-zinc-300 mt-1">
+                {monolithClaritySummary(monolith.clarity, monolith.activeDaysLastWeek)}
+              </p>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="p-3.5 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-950/40">
+                <span className="block text-[11px] font-mono uppercase tracking-wider text-zinc-600 dark:text-zinc-400">
+                  Nível
+                </span>
+                <p className="text-xl sm:text-2xl font-bold font-mono tabular-nums mt-1.5">
+                  {monolith.level}
+                  <span className="text-xs font-normal text-zinc-500 dark:text-zinc-400">/12</span>
+                </p>
+                <p className="text-[11px] text-zinc-600 dark:text-zinc-400 mt-0.5 font-mono tabular-nums">
+                  {monolith.total} {monolith.total === 1 ? 'check-in' : 'check-ins'}
+                </p>
+              </div>
+
+              <div className="p-3.5 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-950/40">
+                <span className="block text-[11px] font-mono uppercase tracking-wider text-zinc-600 dark:text-zinc-400">
+                  Próxima camada
+                </span>
+                <p className="text-xl sm:text-2xl font-bold font-mono tabular-nums mt-1.5">
+                  {monolith.nextAt !== null ? monolith.remaining : '—'}
+                </p>
+                <p className="text-[11px] text-zinc-600 dark:text-zinc-400 mt-0.5">
+                  {monolith.nextAt !== null
+                    ? monolith.remaining === 1
+                      ? 'check-in restante'
+                      : 'check-ins restantes'
+                    : 'Monólito completo'}
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
       {/* Resumo da semana: texto curto com regras determinísticas */}
       <section
         aria-label="Resumo da semana"

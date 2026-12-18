@@ -127,7 +127,7 @@ export const LockSettings: React.FC = () => {
       <span id="lock-settings-title" className="sr-only">
         Privacidade: bloqueio do app
       </span>
-      <SectionTitle icon={<Lock className="w-3.5 h-3.5" />}>Privacidade · bloqueio do app</SectionTitle>
+      <SectionTitle icon={<Lock className="w-3.5 h-3.5" />}>Bloqueio do app</SectionTitle>
 
       <Switch
         label="Bloquear o app com PIN"
@@ -207,7 +207,7 @@ export const LockSettings: React.FC = () => {
           {lock.biometricSupported && (
             <Switch
               label="Desbloquear com biometria"
-              description="Usa a biometria ou o bloqueio de tela do aparelho (WebAuthn). O PIN continua valendo."
+              description="Usa a biometria ou o bloqueio de tela do aparelho. O PIN continua valendo."
               checked={lock.biometricEnabled}
               onChange={(on) => void toggleBiometric(on)}
             />

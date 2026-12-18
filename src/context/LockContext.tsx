@@ -51,6 +51,9 @@ export const LockProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // Ao abrir o app, ele começa bloqueado se o bloqueio estiver ativo
   const [locked, setLocked] = useState<boolean>(() => loadLockConfig().enabled);
   const [biometricSupported, setBiometricSupported] = useState<boolean | null>(null);
+  // Durante a biometria o Android pode abrir a tela de bloqueio do aparelho, que põe o app em
+  // segundo plano; isso não pode contar como "saiu do app" e travar de novo logo após destravar.
+  const biometricInProgress = useRef(false);
 
   const persist = useCallback((next: LockConfig) => {
     configRef.current = next;
@@ -72,7 +75,7 @@ export const LockProvider: React.FC<{ children: React.ReactNode }> = ({ children
     let hiddenAt: number | null = null;
     const onChange = () => {
       if (document.visibilityState === 'hidden') {
-        hiddenAt = Date.now();
+        hiddenAt = biometricInProgress.current ? null : Date.now();
       } else if (isLockExpired(hiddenAt, Date.now(), configRef.current.timeoutMinutes)) {
         setLocked(true);
         hiddenAt = null;
@@ -114,7 +117,10 @@ export const LockProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const unlockWithBiometric = useCallback(async (): Promise<boolean> => {
     const id = configRef.current.biometricCredentialId;
     if (!id) return false;
-    const ok = await verifyBiometric(id);
+    biometricInProgress.current = true;
+    const ok = await verifyBiometric(id).finally(() => {
+      biometricInProgress.current = false;
+    });
     if (ok) {
       persist(registerSuccess(configRef.current));
       setLocked(false);
@@ -174,7 +180,10 @@ export const LockProvider: React.FC<{ children: React.ReactNode }> = ({ children
   );
 
   const enableBiometric = useCallback(async (): Promise<boolean> => {
-    const id = await registerBiometric();
+    biometricInProgress.current = true;
+    const id = await registerBiometric().finally(() => {
+      biometricInProgress.current = false;
+    });
     if (!id) return false;
     persist({ ...configRef.current, biometricCredentialId: id });
     return true;

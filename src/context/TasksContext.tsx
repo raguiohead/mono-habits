@@ -8,7 +8,10 @@ import {
   MIN_TASK_POMOS,
   MAX_TASK_POMOS,
   DEFAULT_TASK_POMOS,
-  getLinkableTasks
+  getLinkableTasks,
+  sortActiveTasks,
+  isValidTaskDate,
+  isValidTaskTime
 } from '@/lib/tasks';
 import { useHabits } from '@/context/HabitsContext';
 import { useSettings } from '@/context/SettingsContext';
@@ -45,14 +48,21 @@ interface TasksContextType {
   completedTasks: PomoTask[];
   /** Tarefas disponíveis para vincular ao timer Pomo */
   linkableTasks: PomoTask[];
-  /** Cria uma nova tarefa com estimativa de pomos */
-  createTask: (title: string, estimatedPomos?: number, notes?: string) => Promise<PomoTask>;
+  /** Cria uma nova tarefa com estimativa de pomos e prazo opcional */
+  createTask: (
+    title: string,
+    estimatedPomos?: number,
+    notes?: string,
+    opts?: { dueDate?: string; dueTime?: string }
+  ) => Promise<PomoTask>;
   /** Salva alterações completas em uma tarefa */
   saveTask: (task: PomoTask) => Promise<void>;
-  /** Atualiza campos parciais da tarefa (título, notas, estimativa) */
+  /** Atualiza múltiplas tarefas em lote (sem disparar toasts individuais) */
+  updateTasksBatch: (updatedTasks: PomoTask[]) => Promise<void>;
+  /** Atualiza campos parciais da tarefa (título, notas, estimativa, prazo) */
   updateTask: (
     taskId: string,
-    updates: Partial<Pick<PomoTask, 'title' | 'notes' | 'estimatedPomos'>>
+    updates: Partial<Pick<PomoTask, 'title' | 'notes' | 'estimatedPomos' | 'dueDate' | 'dueTime'>>
   ) => Promise<void>;
   /** Exclui tarefa (tombstone com deleted: true para sincronização) */
   deleteTask: (taskId: string) => Promise<void>;
@@ -487,13 +497,20 @@ export const TasksProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   );
 
   const createTask = useCallback(
-    async (title: string, estimatedPomos = DEFAULT_TASK_POMOS, notes?: string): Promise<PomoTask> => {
+    async (
+      title: string,
+      estimatedPomos = DEFAULT_TASK_POMOS,
+      notes?: string,
+      opts?: { dueDate?: string; dueTime?: string }
+    ): Promise<PomoTask> => {
       const active = rawTasksRef.current.filter((t) => !t.deleted && !t.done);
       const maxOrder = active.reduce((max, t) => Math.max(max, t.order ?? 0), -1);
       const newTask = createPomoTask({
         title,
         estimatedPomos,
         notes,
+        dueDate: opts?.dueDate,
+        dueTime: opts?.dueTime,
         order: maxOrder + 1
       });
 
@@ -515,16 +532,71 @@ export const TasksProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     [persistAndSyncTask]
   );
 
+  const updateTasksBatch = useCallback(
+    async (updatedTasks: PomoTask[]) => {
+      if (updatedTasks.length === 0) return;
+      const byId = new Map<string, PomoTask>();
+      for (const task of updatedTasks) {
+        byId.set(task.id, task);
+      }
+
+      const appliedTasks: PomoTask[] = [];
+      setRawTasks((prev) => {
+        const next = prev.map((existing) => {
+          if (existing.deleted) return existing;
+          const replacement = byId.get(existing.id);
+          if (!replacement) return existing;
+          appliedTasks.push(replacement);
+          return replacement;
+        });
+        rawTasksRef.current = next;
+        saveLocalTasks(next);
+        return next;
+      });
+
+      if (user && db && isFirebaseConfigured && appliedTasks.length > 0) {
+        const activeDb = db;
+        try {
+          await Promise.all(
+            appliedTasks.map((t) => {
+              const taskRef = doc(activeDb, 'artifacts', appId, 'users', user.uid, 'tasks', t.id);
+              return setDoc(taskRef, toFirestoreTask(t));
+            })
+          );
+        } catch (err) {
+          console.error('[Firestore] Falha ao atualizar tarefas em lote:', err);
+        }
+      }
+
+      triggerDebouncedGoogleSync();
+    },
+    [user, triggerDebouncedGoogleSync]
+  );
+
   const updateTask = useCallback(
     async (
       taskId: string,
-      updates: Partial<Pick<PomoTask, 'title' | 'notes' | 'estimatedPomos'>>
+      updates: Partial<Pick<PomoTask, 'title' | 'notes' | 'estimatedPomos' | 'dueDate' | 'dueTime'>>
     ) => {
       const existing = rawTasksRef.current.find((t) => t.id === taskId);
       if (!existing) return;
 
       const cleanNotes = updates.notes !== undefined ? updates.notes.trim().slice(0, 1000) : undefined;
-      const { notes: _prevNotes, ...baseExisting } = existing;
+      const nextDueDate =
+        'dueDate' in updates
+          ? isValidTaskDate(updates.dueDate)
+            ? updates.dueDate
+            : undefined
+          : existing.dueDate;
+      const rawDueTime = 'dueTime' in updates ? updates.dueTime : existing.dueTime;
+      const nextDueTime = nextDueDate && isValidTaskTime(rawDueTime) ? rawDueTime : undefined;
+
+      const {
+        notes: _prevNotes,
+        dueDate: _prevDueDate,
+        dueTime: _prevDueTime,
+        ...baseExisting
+      } = existing;
       const updated: PomoTask = {
         ...baseExisting,
         ...(updates.title !== undefined ? { title: updates.title.trim().slice(0, 200) } : {}),
@@ -535,6 +607,8 @@ export const TasksProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           : existing.notes
             ? { notes: existing.notes }
             : {}),
+        ...(nextDueDate ? { dueDate: nextDueDate } : {}),
+        ...(nextDueTime ? { dueTime: nextDueTime } : {}),
         ...(updates.estimatedPomos !== undefined
           ? {
               estimatedPomos: Math.min(
@@ -656,17 +730,8 @@ export const TasksProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   // Tarefas não deletadas
   const tasks = useMemo(() => rawTasks.filter((t) => !t.deleted), [rawTasks]);
 
-  // Tarefas ativas ordenadas
-  const activeTasks = useMemo(
-    () =>
-      tasks
-        .filter((t) => !t.done)
-        .sort((a, b) => {
-          if (a.order !== b.order) return a.order - b.order;
-          return a.createdAt - b.createdAt;
-        }),
-    [tasks]
-  );
+  // Tarefas ativas ordenadas: atrasadas e de hoje primeiro, depois por data, depois ordem manual
+  const activeTasks = useMemo(() => sortActiveTasks(tasks.filter((t) => !t.done)), [tasks]);
 
   // Tarefas concluídas ordenadas por término mais recente
   const completedTasks = useMemo(
@@ -687,6 +752,7 @@ export const TasksProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       linkableTasks,
       createTask,
       saveTask,
+      updateTasksBatch,
       updateTask,
       deleteTask,
       toggleTaskDone,
@@ -708,6 +774,7 @@ export const TasksProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       linkableTasks,
       createTask,
       saveTask,
+      updateTasksBatch,
       updateTask,
       deleteTask,
       toggleTaskDone,

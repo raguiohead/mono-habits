@@ -22,9 +22,15 @@ export const DeleteConfirmModal: React.FC<DeleteConfirmModalProps> = ({
       <div className="space-y-4">
         <h3 id="delete-title" className="text-sm font-semibold tracking-tight">Excluir Hábito</h3>
         <p className="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed">
-          Tem certeza de que deseja excluir permanentemente o hábito{' '}
-          <strong className="text-zinc-950 dark:text-zinc-50">{isHidden(habit) ? 'este hábito' : `"${habit.title}"`}</strong>? Esta ação
-          não poderá ser desfeita.
+          {isHidden(habit) ? (
+            <>Tem certeza de que deseja excluir permanentemente este hábito?</>
+          ) : (
+            <>
+              Tem certeza de que deseja excluir permanentemente o hábito{' '}
+              <strong className="text-zinc-950 dark:text-zinc-50">"{habit.title}"</strong>?
+            </>
+          )}{' '}
+          Esta ação não poderá ser desfeita.
         </p>
 
         <div className="flex items-center justify-end gap-2 pt-2">

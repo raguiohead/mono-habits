@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Tokens monocromáticos do tema claro (escala Tailwind Zinc usada no app) -->
+<resources>
+    <color name="widget_bg">#FFFFFF</color>
+    <color name="widget_border">#E4E4E7</color>
+    <color name="widget_text_primary">#09090B</color>
+    <color name="widget_text_secondary">#52525B</color>
+    <color name="widget_text_done">#71717A</color>
+    <color name="widget_icon">#52525B</color>
+    <color name="widget_icon_done">#A1A1AA</color>
+    <color name="widget_track">#F4F4F5</color>
+    <color name="widget_accent">#09090B</color>
+    <color name="widget_accent_fg">#FAFAFA</color>
+    <color name="widget_checkbox_border">#D4D4D8</color>
+    <color name="widget_divider">#F4F4F5</color>
+</resources>

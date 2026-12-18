@@ -23,6 +23,19 @@ O **MONO // HABITS** foi desenhado com um princípio radical: **eliminar o ruíd
 
 ---
 
+## 🆕 Novidades da versão 1.6.0
+
+- **Lembrete por hábito:** cada hábito pode ter o seu horário de aviso, que funciona com o app fechado no Android.
+- **Metas de quantidade e de tempo:** "8 copos", "30 min", com botões − e + e progresso parcial no cartão.
+- **Captura rápida de tarefas:** escreva "ligar para o banco amanhã 19h 2p" e o app entende data, hora e pomos; atalho "Nova tarefa" no ícone do app.
+- **Widget Android:** progresso do dia e check-in direto da tela inicial, protegido pelo PIN e pelo Modo Discreto.
+- **Replanejar o dia:** leve tarefas atrasadas para hoje, amanhã ou sem data, e use dias de graça se quiser, com desfazer.
+- **Linha do tempo do dia (visão Dia):** hábitos com lembrete, tarefas com horário e eventos do Google Agenda (beta, somente leitura) numa só linha.
+- **Monólito:** recompensa visual que ganha camadas com os seus check-ins.
+- **Configurações por categoria**, ícone próprio nas notificações e biometria funcionando no app Android.
+
+---
+
 ## ✨ Funcionalidades Principais
 
 1. **Foco Diário (Daily Focus) & Hábitos:**
@@ -33,11 +46,15 @@ O **MONO // HABITS** foi desenhado com um princípio radical: **eliminar o ruíd
    - Cálculo automático de sequências (*streaks*) consecutivas, melhores marcas e dias de tolerância (*graces*).
    - Suporte a hábitos de ação (positivos) e hábitos de evitação (*avoidance*).
    - Hábitos com frequência semanal: configuração de metas de dias por semana (1 a 7 vezes), com acompanhamento de progresso, sequências semanais (*weekly streak*) e histórico de cronograma de metas.
+   - Hábitos de quantidade e tempo: metas numéricas diárias (ex.: "8 copos", "30 min") com progresso parcial no cartão, edição direta do valor, preenchimento proporcional e conclusão automática ao atingir a meta.
    - Períodos do dia: agrupamento por turnos (Manhã, Tarde, Noite ou Qualquer hora) organizando hábitos na tela de Foco, com destaque automático para o período atual.
    - Categorias de hábitos: organização temática personalizável (categoria padrão 'Geral') para contagem e filtragem estruturada.
    - Hábitos em destaque (layout Bento): fixação de até 2 hábitos prioritários no topo do Foco, com células de destaque em grade bento e prioridade visual.
    - Capas personalizadas para hábitos: temas visuais monocromáticos padrão ou upload de imagem própria comprimida e enquadrada no cliente (sem necessidade de armazenamento na nuvem).
    - Descrições opcionais em hábitos: texto complementar (até 140 caracteres) higienizado automaticamente e ocultado quando o Modo Discreto está ativo.
+   - **Widget Android:** widget de tela inicial redimensionável com check-in rápido dos hábitos de hoje, virada automática de data e proteção por Modo Discreto e PIN.
+   - **Linha do tempo do dia com Google Agenda (Beta):** alternância `Lista | Dia` no Foco exibindo em uma só linha do tempo (06:00–24:00) eventos do Google Agenda em modo somente leitura, hábitos com lembrete e tarefas com horário, com resolução de conflitos em até 3 colunas, cache offline de hoje e compatibilidade com Modo Discreto.
+   - **Replanejar o dia:** aviso no Foco para mover tarefas atrasadas (ou abertas após as 20:00) para hoje, amanhã ou sem data e aplicar dias de graça nos hábitos perdidos de ontem, com desfazer imediato.
 2. **Modo Discreto (Privacidade Visual):**
    - Oculte nomes e descrições de hábitos sensíveis individualmente ou de todos de uma vez com um toque no botão de olho (`Eye`/`EyeOff`), exibindo apenas ícones neutros e categorias.
    - Agendamento automático opcional por janela de horário (ex.: das 22:00 às 07:00).
@@ -45,10 +62,12 @@ O **MONO // HABITS** foi desenhado com um princípio radical: **eliminar o ruíd
    - Timer Pomodoro integrado com contagem regressiva, ciclos de foco e pausas configuráveis.
    - Associação de metas diárias de pomodoros a hábitos específicos ou ao foco geral.
    - Lista de Tarefas integrada (`PomoTasks`): cadastro de tarefas pontuais com estimativa de pomodoros, vinculação ao ciclo de foco ativo e confirmação ao atingir as sessões planejadas.
+   - Captura rápida de tarefas em linguagem natural: criação em uma linha entendendo datas, horários e pomos com chips descartáveis, ordenação por prazo (atrasadas e hoje primeiro) e atalho "Nova tarefa" no ícone do app (PWA e Android).
    - Sincronização bidirecional com Google Tasks (Beta): integração opcional via OAuth 2.0 (web e plugin nativo Android) para sincronizar tarefas do Pomo com uma lista do Google Tasks, com preferência de lista sincronizada por conta no Firestore e confirmação segura ao alternar listas entre aparelhos (`ListConflictModal`).
    - Avisos sonoros/táteis e notificações de conclusão de ciclo.
 4. **Lembretes Locais & Notificações:**
    - Lembretes programados executados diretamente no dispositivo (`@capacitor/local-notifications` no Android ou Notification API no navegador/PWA).
+   - Lembrete individual por hábito em horário próprio (`HH:MM`), com ação "Marcar como feito" (nativo e PWA) e respeito ao Modo Discreto e ao bloqueio por PIN.
    - Notificações discretas: alertam apenas sobre a contagem de hábitos pendentes sem expor nomes sensíveis na tela de bloqueio.
    - Ação "Marcar como feito" diretamente na notificação via Service Worker com fila offline (IndexedDB).
    - Push Notifications opcionais via Firebase Cloud Messaging (FCM) para avisos do app.
@@ -59,9 +78,11 @@ O **MONO // HABITS** foi desenhado com um princípio radical: **eliminar o ruíd
    - Grade de consistência estilo GitHub cobrindo 13 semanas (91 dias).
    - Intensidade tonal monocromática calibrada conforme a taxa de conclusão de cada dia.
    - Métricas de retenção para janelas de 14 e 30 dias e comemoração de marcos (*milestones*) de disciplina.
+   - **Monólito (Recompensa Visual):** peça geométrica monocromática em SVG (Foco, Grafo e Cartão de Compartilhamento) que acumula até 12 camadas conforme o total de check-ins sem nunca regredir e varia sua nitidez conforme a consistência da última semana.
    - Resumo semanal em texto determinístico: análise analítica gerada localmente sem uso de IA externa, sintetizando a taxa de conclusão em relação à semana anterior, identificando o dia mais consistente das últimas 8 semanas e apontando hábitos que demandam atenção, com total compatibilidade com o Modo Discreto.
 7. **Segurança & Bloqueio de Acesso:**
-   - Bloqueio por PIN/senha ou autenticação biométrica via WebAuthn, garantindo privacidade com o aparelho desbloqueado.
+   - Bloqueio por PIN com desbloqueio opcional por biometria: no navegador via WebAuthn e no app Android pela biometria do sistema (BiometricPrompt, que também aceita o bloqueio de tela do aparelho), garantindo privacidade com o aparelho desbloqueado.
+   - Com o PIN ou o Modo Discreto ligados, nomes de hábitos não aparecem fora do app: notificações, widget e linha do tempo mostram só contagens ou textos neutros.
 8. **Arquitetura Híbrida Local-First + Google Cloud:**
    - **Offline Imediato:** Funciona 100% no `localStorage` sem exigir login prévio.
    - **Google Cloud Firestore:** Ao conectar com sua Conta Google, os hábitos locais são migrados e sincronizados automaticamente em tempo real entre todos os seus dispositivos.
@@ -80,7 +101,9 @@ O **MONO // HABITS** foi desenhado com um princípio radical: **eliminar o ruíd
     - Firebase Analytics opcional e desativado por padrão, ativado exclusivamente sob consentimento e respeitando o cabeçalho "Do Not Track" (DNT).
     - Lista restrita de eventos técnicos, sem nomes de hábitos, notas ou dados de conta.
     - Exportação completa em JSON dos dados locais e opção de exclusão definitiva da conta e dados da nuvem.
-13. **Central de Ajuda, Boas-Vindas & Política de Privacidade:**
+13. **Configurações organizadas por categoria:**
+    - Menu principal com a conta no topo e 7 categorias (Notificações, Privacidade e bloqueio, Aparência e acessibilidade, Hábitos e ofensiva, Integrações, Dados, Ajuda e sobre), cada uma com um resumo do estado atual e uma subtela própria.
+14. **Central de Ajuda, Boas-Vindas & Política de Privacidade:**
     - Central de Ajuda integrada (`HelpView`): FAQ pesquisável categorizado em Hábitos, Pomo e Conta, com busca textual tolerante a acentuação e glossário explicativo dos conceitos e mecânicas da aplicação.
     - Boas-vindas guiadas (`WelcomeModal`): tela de onboarding na primeira inicialização (ou atualização de termos), apresentando os pilares do app (Foco diário, Pomo, Modo discreto e Local-first) com aceite explícito.
     - Política de Privacidade in-app (`PrivacyPolicy`): termos transparentes e acessíveis diretamente na interface sobre o que fica no aparelho, o que é sincronizado na nuvem ao entrar com a Conta Google e os recursos opcionais de estatísticas e push.

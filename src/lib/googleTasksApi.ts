@@ -10,6 +10,7 @@ export interface GoogleTaskItem {
   id: string;
   title: string;
   notes?: string;
+  due?: string; // ISO 8601 string (YYYY-MM-DDT00:00:00.000Z)
   status: 'needsAction' | 'completed';
   completed?: string; // ISO 8601 string
   deleted?: boolean;
@@ -101,6 +102,7 @@ export async function insertTask(
   task: {
     title: string;
     notes?: string;
+    due?: string;
     status?: 'needsAction' | 'completed';
     completed?: string;
   }
@@ -122,6 +124,7 @@ export async function patchTask(
   task: {
     title?: string;
     notes?: string | null;
+    due?: string | null;
     status?: 'needsAction' | 'completed';
     completed?: string | null;
   }

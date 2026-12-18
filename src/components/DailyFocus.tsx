@@ -2,7 +2,12 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Plus, Sparkles, Calendar, ChevronDown } from 'lucide-react';
 import { WeeklyStrip } from './WeeklyStrip';
 import { HabitItem } from './HabitItem';
+import { Monolith } from './Monolith';
+import { DayTimeline } from './DayTimeline';
+import { InlineNotice } from './InlineNotice';
+import { ReplanModal } from './ReplanModal';
 import { useHabits } from '@/context/HabitsContext';
+import { useTasks } from '@/context/TasksContext';
 import { parseDateKey, formatFriendlyDate, toDateKey } from '@/lib/dateUtils';
 import {
   PERIOD_LABEL,
@@ -15,7 +20,18 @@ import { isDueOn } from '@/lib/weekly';
 import { featuredIds, orderFeaturedFirst } from '@/lib/bento';
 import { useSettings } from '@/context/SettingsContext';
 import { getEffectiveCompletedIds, isAvoid } from '@/lib/avoid';
-import { type Habit, type HabitPeriod } from '@/types/habit';
+import { monolithAriaLabel, monolithState } from '@/lib/monolith';
+import { addGrace } from '@/lib/graces';
+import {
+  applyTaskMoves,
+  buildReplanPlan,
+  formatReplanNoticeText,
+  hasReplanItems,
+  type ReplanGraceCandidate,
+  type TaskMove
+} from '@/lib/replan';
+import { getReplanDismissedDate, loadMonolithSeen, setReplanDismissedDate } from '@/lib/storage';
+import { type GracesMap, type Habit, type HabitPeriod, type PomoTask } from '@/types/habit';
 
 interface DailyFocusProps {
   onOpenCreateModal: () => void;
@@ -27,13 +43,20 @@ export const DailyFocus: React.FC<DailyFocusProps> = ({
   onOpenEditModal
 }) => {
   const {
+    habits,
     activeHabits,
     logs,
+    graces,
     slips,
     selectedDateKey,
     toggleHabitCompletion,
-    seedStarterHabits
+    applyGrace,
+    undoGrace,
+    showToast,
+    seedStarterHabits,
+    setActiveTab
   } = useHabits();
+  const { tasks, updateTasksBatch } = useTasks();
 
   const selectedDate = useMemo(() => parseDateKey(selectedDateKey), [selectedDateKey]);
 
@@ -73,8 +96,16 @@ export const DailyFocus: React.FC<DailyFocusProps> = ({
     [dueHabits, doneIds]
   );
 
+  // Monólito: camadas acumuladas + nitidez da última semana (64 px ao lado do número protagonista)
+  const monolith = useMemo(
+    () => monolithState({ habits, logs, slips, graces, today: new Date(), seenLevel: loadMonolithSeen() }),
+    [habits, logs, slips, graces]
+  );
+  const monolithLabel = useMemo(() => monolithAriaLabel(monolith), [monolith]);
+
   // Layout bento: grade de 2 colunas, com os hábitos em destaque ocupando a largura toda
-  const { settings } = useSettings();
+  const { settings, updateSettings } = useSettings();
+  const focusView = settings.focusView;
   const bento = settings.focusLayout === 'bento';
   const gallery = settings.focusLayout === 'gallery';
   const featured = useMemo(() => featuredIds(activeHabits), [activeHabits]);
@@ -123,7 +154,123 @@ export const DailyFocus: React.FC<DailyFocusProps> = ({
       document.removeEventListener('visibilitychange', tick);
     };
   }, []);
-  const currentPeriod = selectedDateKey === toDateKey(now) ? getCurrentPeriod(now) : null;
+  const todayKey = toDateKey(now);
+  const currentPeriod = selectedDateKey === todayKey ? getCurrentPeriod(now) : null;
+
+  // Replanejar o dia: tarefas atrasadas, hábitos perdidos de ontem e (após 20:00) tarefas abertas de hoje
+  const [replanDismissedDate, setReplanDismissedDateState] = useState<string | null>(() =>
+    getReplanDismissedDate()
+  );
+  const [isReplanOpen, setIsReplanOpen] = useState(false);
+
+  const replanPlan = useMemo(
+    () =>
+      buildReplanPlan({
+        now,
+        tasks,
+        habits,
+        logs,
+        graces,
+        slips,
+        gracesPerMonth: settings.graceDaysPerMonth
+      }),
+    [now, tasks, habits, logs, graces, slips, settings.graceDaysPerMonth]
+  );
+
+  const showReplanNotice =
+    selectedDateKey === todayKey &&
+    replanDismissedDate !== todayKey &&
+    hasReplanItems(replanPlan);
+
+  const handleDismissReplan = () => {
+    setReplanDismissedDate(todayKey);
+    setReplanDismissedDateState(todayKey);
+  };
+
+  const handleApplyReplan = async (payload: {
+    moves: TaskMove[];
+    selectedGraces: ReplanGraceCandidate[];
+  }) => {
+    const applyNow = new Date();
+    const applyTodayKey = toDateKey(applyNow);
+    const prevDismissed = replanDismissedDate;
+
+    const movedAll = applyTaskMoves(tasks, payload.moves, applyNow);
+    const prevById = new Map(tasks.map((t) => [t.id, t]));
+    const changedTasks: PomoTask[] = [];
+    const prevTaskSnapshots: PomoTask[] = [];
+    for (const nextTask of movedAll) {
+      const prevTask = prevById.get(nextTask.id);
+      if (prevTask && prevTask !== nextTask) {
+        changedTasks.push(nextTask);
+        prevTaskSnapshots.push(prevTask);
+      }
+    }
+
+    if (changedTasks.length > 0) {
+      await updateTasksBatch(changedTasks);
+    }
+
+    const appliedGraces: ReplanGraceCandidate[] = [];
+    let anyGraceBlocked = false;
+    for (const candidate of payload.selectedGraces) {
+      const ok = await applyGrace(candidate.habitId, candidate.dateKey);
+      if (ok) appliedGraces.push(candidate);
+      else anyGraceBlocked = true;
+    }
+
+    const nextGraces: GracesMap = appliedGraces.reduce(
+      (acc, g) => addGrace(acc, g.dateKey, g.habitId),
+      graces
+    );
+    const remainingPlan = buildReplanPlan({
+      now: applyNow,
+      tasks: movedAll,
+      habits,
+      logs,
+      graces: nextGraces,
+      slips,
+      gracesPerMonth: settings.graceDaysPerMonth
+    });
+    const dismissedOnApply = hasReplanItems(remainingPlan);
+    if (dismissedOnApply) {
+      setReplanDismissedDate(applyTodayKey);
+      setReplanDismissedDateState(applyTodayKey);
+    }
+
+    setIsReplanOpen(false);
+
+    if (changedTasks.length === 0 && appliedGraces.length === 0 && anyGraceBlocked) {
+      return;
+    }
+
+    let undone = false;
+    showToast('Dia replanejado.', {
+      label: 'Desfazer',
+      onClick: () => {
+        if (undone) return;
+        undone = true;
+        void (async () => {
+          if (prevTaskSnapshots.length > 0) {
+            const undoAt = Math.max(Date.now(), applyNow.getTime() + 1);
+            const restored = prevTaskSnapshots.map((t) => ({
+              ...t,
+              updatedAt: undoAt
+            }));
+            await updateTasksBatch(restored);
+          }
+          for (const g of appliedGraces) {
+            await undoGrace(g.habitId, g.dateKey);
+          }
+          if (dismissedOnApply) {
+            setReplanDismissedDate(prevDismissed);
+            setReplanDismissedDateState(prevDismissed);
+          }
+          showToast('Replanejamento desfeito.');
+        })();
+      }
+    });
+  };
 
   // Escolhas manuais de abrir/recolher (só em memória). Uma escolha vale enquanto o estado de
   // conclusão da seção não mudar; ao concluir (ou reabrir) a seção, volta ao comportamento automático.
@@ -135,34 +282,102 @@ export const DailyFocus: React.FC<DailyFocusProps> = ({
       {/* Fita Semanal */}
       <WeeklyStrip />
 
-      {/* Cabeçalho da Data & Barra de Progresso */}
-      <div className="p-4 sm:p-5 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/60 shadow-xs space-y-3">
-        <div>
-          <h2 className="text-xs font-mono uppercase tracking-wider text-zinc-600 dark:text-zinc-400">
-            Progresso Diário
-          </h2>
-          <p className="text-sm font-semibold tracking-tight mt-0.5">
-            {formatFriendlyDate(selectedDateKey)}
-          </p>
-        </div>
+      {/* Aviso de Replanejamento */}
+      {showReplanNotice && (
+        <InlineNotice
+          text={formatReplanNoticeText(replanPlan)}
+          actionLabel="Replanejar"
+          onAction={() => setIsReplanOpen(true)}
+          onDismiss={handleDismissReplan}
+          regionLabel="Replanejar o dia"
+          dismissLabel="Dispensar aviso de replanejamento"
+        />
+      )}
 
-        {/* Número protagonista: largura reservada (5ch = "10/10") para não haver salto de layout */}
-        <div className="flex items-baseline justify-between gap-3" aria-live="polite" aria-atomic="true">
-          <span className="sr-only">
-            {completedCount} de {dueHabits.length} hábitos concluídos, {progressPercent}% do dia
-          </span>
-          <span
-            aria-hidden="true"
-            className="inline-block min-w-[5ch] text-5xl font-bold font-mono tabular-nums tracking-tighter leading-none"
+      {/* Alternância Lista | Dia */}
+      <div
+        role="tablist"
+        aria-label="Modo de visualização do Foco"
+        className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-zinc-100 dark:bg-zinc-800/80 border border-zinc-200 dark:border-zinc-800"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={focusView === 'list'}
+          onClick={() => updateSettings({ focusView: 'list' })}
+          className={`min-h-[44px] rounded-lg text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950 dark:focus-visible:ring-zinc-50 ${
+            focusView === 'list'
+              ? 'bg-white dark:bg-zinc-900 text-zinc-950 dark:text-zinc-50 font-semibold shadow-xs'
+              : 'font-medium text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-50'
+          }`}
+        >
+          Lista
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={focusView === 'day'}
+          onClick={() => updateSettings({ focusView: 'day' })}
+          className={`min-h-[44px] rounded-lg text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950 dark:focus-visible:ring-zinc-50 ${
+            focusView === 'day'
+              ? 'bg-white dark:bg-zinc-900 text-zinc-950 dark:text-zinc-50 font-semibold shadow-xs'
+              : 'font-medium text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-50'
+          }`}
+        >
+          Dia
+        </button>
+      </div>
+
+      {focusView === 'day' ? (
+        <DayTimeline
+          selectedDateKey={selectedDateKey}
+          now={now}
+          onOpenEditModal={onOpenEditModal}
+        />
+      ) : (
+        <>
+          {/* Cabeçalho da Data & Barra de Progresso */}
+      <div className="p-4 sm:p-5 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/60 shadow-xs space-y-3">
+        <div className="flex items-center justify-between gap-4">
+          <div className="min-w-0 flex-1 space-y-3">
+            <div>
+              <h2 className="text-xs font-mono uppercase tracking-wider text-zinc-600 dark:text-zinc-400">
+                Progresso Diário
+              </h2>
+              <p className="text-sm font-semibold tracking-tight mt-0.5">
+                {formatFriendlyDate(selectedDateKey)}
+              </p>
+            </div>
+
+            {/* Número protagonista: largura reservada (5ch = "10/10") para não haver salto de layout */}
+            <div className="flex items-baseline gap-3 flex-wrap" aria-live="polite" aria-atomic="true">
+              <span className="sr-only">
+                {completedCount} de {dueHabits.length} hábitos concluídos, {progressPercent}% do dia
+              </span>
+              <span
+                aria-hidden="true"
+                className="inline-block min-w-[5ch] text-5xl font-bold font-mono tabular-nums tracking-tighter leading-none"
+              >
+                {completedCount}/{dueHabits.length}
+              </span>
+              <span
+                aria-hidden="true"
+                className="text-xs font-mono tabular-nums text-zinc-600 dark:text-zinc-400"
+              >
+                <span className="inline-block min-w-[3ch] text-right">{progressPercent}%</span> do dia
+              </span>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('stats')}
+            aria-label={monolithLabel}
+            title={monolithLabel}
+            className="shrink-0 w-16 h-16 rounded-xl flex items-center justify-center hover:bg-zinc-100/80 dark:hover:bg-zinc-800/60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950 dark:focus-visible:ring-zinc-50"
           >
-            {completedCount}/{dueHabits.length}
-          </span>
-          <span
-            aria-hidden="true"
-            className="text-xs font-mono tabular-nums text-zinc-600 dark:text-zinc-400"
-          >
-            <span className="inline-block min-w-[3ch] text-right">{progressPercent}%</span> do dia
-          </span>
+            <Monolith level={monolith.level} clarity={monolith.clarity} size={64} decorative />
+          </button>
         </div>
 
         {/* Barra de Progresso Monocromática */}
@@ -276,6 +491,20 @@ export const DailyFocus: React.FC<DailyFocusProps> = ({
           </div>
         )}
       </div>
+        </>
+      )}
+
+      {isReplanOpen && (
+        <ReplanModal
+          plan={replanPlan}
+          habits={habits}
+          graces={graces}
+          gracesPerMonth={settings.graceDaysPerMonth}
+          now={now}
+          onClose={() => setIsReplanOpen(false)}
+          onApply={handleApplyReplan}
+        />
+      )}
     </div>
   );
 };

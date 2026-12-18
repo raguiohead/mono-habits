@@ -1,7 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { Capacitor } from '@capacitor/core';
 import { X, Eye, EyeOff, Minus, Plus, ImagePlus, Trash2, Loader2 } from 'lucide-react';
 import { HabitCover } from './HabitCover';
 import { CoverFramer } from './CoverFramer';
+import { Switch } from './settingsControls';
 import { COVER_PATTERNS, COVER_TONES, DEFAULT_COVER_TONE, isKnownTone, patternLabel } from '@/lib/covers';
 import { CoverImageError, fileToCover } from '@/lib/imageResize';
 import { HABIT_ICONS } from './HabitIcon';
@@ -25,11 +27,22 @@ import {
   GOAL_LIMITS,
   normalizePomoGoal
 } from '@/lib/pomoGoals';
+import {
+  AMOUNT_UNIT_MAX,
+  DEFAULT_COUNT_TARGET,
+  DEFAULT_MINUTES_TARGET,
+  MAX_AMOUNT_TARGET,
+  MIN_AMOUNT_TARGET,
+  normalizeAmountGoal
+} from '@/lib/amountGoals';
 import { useHabits } from '@/context/HabitsContext';
 import { useDiscreet } from '@/context/SettingsContext';
 import { MAX_FEATURED, canFeature } from '@/lib/bento';
 import { HABIT_DESCRIPTION_MAX, sanitizeHabitDescription } from '@/lib/habitDescription';
+import { defaultReminderTimeForPeriod, normalizeReminderTime } from '@/lib/habitReminders';
+import { getPermission, refreshNativePermission, requestPermission } from '@/lib/notifications';
 import { PERIOD_LABEL, normalizePeriod } from '@/lib/periods';
+import { isValidTime } from '@/lib/settings';
 
 interface HabitModalProps {
   isOpen: boolean;
@@ -54,6 +67,11 @@ export const HabitModal: React.FC<HabitModalProps> = ({
   const [icon, setIcon] = useState('target');
   const [hideTitle, setHideTitle] = useState(false);
   const [period, setPeriod] = useState<HabitPeriod>('any');
+  // Lembrete individual por hábito (opcional; indisponível para hábitos a evitar)
+  const [reminderEnabled, setReminderEnabled] = useState(false);
+  const [reminderTime, setReminderTime] = useState(() => defaultReminderTimeForPeriod('any'));
+  const [reminderTimeTouched, setReminderTimeTouched] = useState(false);
+  const [reminderPermissionHelp, setReminderPermissionHelp] = useState<string | null>(null);
   const [featured, setFeatured] = useState(false);
   const [cover, setCover] = useState<HabitCoverData | undefined>(undefined);
   const [coverTone, setCoverTone] = useState(DEFAULT_COVER_TONE);
@@ -68,6 +86,11 @@ export const HabitModal: React.FC<HabitModalProps> = ({
   const featuredAllowed = canFeature(habits, initialHabit?.id) || Boolean(initialHabit?.featured);
   // Construir (marcar quando fizer) ou evitar (registrar só quando escorregar)
   const [kind, setKind] = useState<HabitKind>('build');
+  // Meta de quantidade ou tempo (mutuamente exclusiva com Meta com Pomo e com kind: 'avoid')
+  const [amountMode, setAmountMode] = useState<'binary' | 'count' | 'minutes'>('binary');
+  const [countTarget, setCountTarget] = useState(String(DEFAULT_COUNT_TARGET));
+  const [minutesTarget, setMinutesTarget] = useState(String(DEFAULT_MINUTES_TARGET));
+  const [amountUnit, setAmountUnit] = useState('');
   // Meta com Pomo (desligada por padrão); guarda o alvo de cada tipo separadamente
   const [goalEnabled, setGoalEnabled] = useState(false);
   const [goalType, setGoalType] = useState<'minutes' | 'sessions'>('minutes');
@@ -82,6 +105,7 @@ export const HabitModal: React.FC<HabitModalProps> = ({
     coverJob.current += 1;
     setCoverBusy(false);
     setCoverError('');
+    setReminderPermissionHelp(null);
     setCover(initialHabit?.cover);
     setCoverTone(
       initialHabit?.cover?.type === 'pattern' && isKnownTone(initialHabit.cover.tone)
@@ -89,15 +113,28 @@ export const HabitModal: React.FC<HabitModalProps> = ({
         : DEFAULT_COVER_TONE
     );
     if (initialHabit) {
+      const initialPeriod = normalizePeriod(initialHabit.period);
+      const initialKind = normalizeKind(initialHabit.kind);
+      const savedReminder = normalizeReminderTime(initialHabit.reminderTime);
       setTitle(initialHabit.title);
       setCategory(initialHabit.category || '');
       setDescription(initialHabit.description || '');
       setIcon(initialHabit.icon || 'target');
       setHideTitle(Boolean(initialHabit.hideTitle));
-      setPeriod(normalizePeriod(initialHabit.period));
+      setPeriod(initialPeriod);
+      setReminderEnabled(Boolean(savedReminder) && initialKind !== 'avoid');
+      setReminderTime(savedReminder ?? defaultReminderTimeForPeriod(initialPeriod));
+      setReminderTimeTouched(Boolean(savedReminder));
       setFeatured(Boolean(initialHabit.featured));
-      setKind(normalizeKind(initialHabit.kind));
+      setKind(initialKind);
       const goal = normalizePomoGoal(initialHabit.pomoGoal);
+      const amount = !goal && normalizeKind(initialHabit.kind) !== 'avoid'
+        ? normalizeAmountGoal(initialHabit.amountGoal)
+        : undefined;
+      setAmountMode(amount?.type ?? 'binary');
+      setCountTarget(String(amount?.type === 'count' ? amount.target : DEFAULT_COUNT_TARGET));
+      setMinutesTarget(String(amount?.type === 'minutes' ? amount.target : DEFAULT_MINUTES_TARGET));
+      setAmountUnit(amount?.type === 'count' ? (amount.unit ?? '') : '');
       setGoalEnabled(Boolean(goal));
       setGoalType(goal?.type ?? 'minutes');
       setGoalMinutes(goal?.type === 'minutes' ? goal.target : DEFAULT_GOAL_MINUTES);
@@ -113,7 +150,14 @@ export const HabitModal: React.FC<HabitModalProps> = ({
       setHideTitle(false);
       setFeatured(false);
       setPeriod('any');
+      setReminderEnabled(false);
+      setReminderTime(defaultReminderTimeForPeriod('any'));
+      setReminderTimeTouched(false);
       setKind('build');
+      setAmountMode('binary');
+      setCountTarget(String(DEFAULT_COUNT_TARGET));
+      setMinutesTarget(String(DEFAULT_MINUTES_TARGET));
+      setAmountUnit('');
       setGoalEnabled(false);
       setGoalType('minutes');
       setGoalMinutes(DEFAULT_GOAL_MINUTES);
@@ -123,6 +167,11 @@ export const HabitModal: React.FC<HabitModalProps> = ({
       setWeeklyTarget(3);
     }
   }, [initialHabit, isOpen]);
+
+  useEffect(() => {
+    if (!isOpen || !Capacitor.isNativePlatform()) return;
+    void refreshNativePermission();
+  }, [isOpen]);
 
   // Mudar a meta de um hábito semanal vale só a partir da próxima semana
   const pendingNote = (() => {
@@ -142,6 +191,20 @@ export const HabitModal: React.FC<HabitModalProps> = ({
     if (!title.trim()) return;
     if ((scheduleMode === 'days' || kind === 'avoid') && frequency.length === 0) return;
 
+    let amountGoal: Habit['amountGoal'];
+    if (kind === 'build' && !goalEnabled && amountMode !== 'binary') {
+      const rawTarget = Number(amountMode === 'count' ? countTarget : minutesTarget);
+      if (!Number.isFinite(rawTarget) || rawTarget < MIN_AMOUNT_TARGET) return;
+      const preservedStep =
+        initialHabit?.amountGoal?.type === amountMode ? initialHabit.amountGoal.step : undefined;
+      amountGoal = normalizeAmountGoal({
+        type: amountMode,
+        target: rawTarget,
+        ...(amountMode === 'count' ? { unit: amountUnit } : {}),
+        ...(preservedStep ? { step: preservedStep } : {})
+      });
+    }
+
     onSave({
       id: initialHabit ? initialHabit.id : undefined,
       title: title.trim(),
@@ -152,11 +215,13 @@ export const HabitModal: React.FC<HabitModalProps> = ({
       hideTitle,
       featured: featured && featuredAllowed,
       period,
-      // Hábito a evitar não tem meta do Pomo nem meta semanal
+      // Hábito a evitar não tem lembrete individual, meta do Pomo, meta de quantidade nem meta semanal
+      reminderTime: reminderEnabled && kind === 'build' && isValidTime(reminderTime) ? reminderTime : undefined,
       kind,
-      pomoGoal: goalEnabled && kind === 'build'
+      pomoGoal: goalEnabled && amountMode === 'binary' && kind === 'build'
         ? normalizePomoGoal({ type: goalType, target: goalType === 'minutes' ? goalMinutes : goalSessions })
         : undefined,
+      amountGoal,
       frequency: [...frequency].sort(),
       weeklyTarget: scheduleMode === 'weekly' && kind === 'build' ? weeklyTarget : undefined,
       archived: initialHabit ? initialHabit.archived : false,
@@ -170,6 +235,39 @@ export const HabitModal: React.FC<HabitModalProps> = ({
     setFrequency((prev) =>
       prev.includes(dayIndex) ? prev.filter((d) => d !== dayIndex) : [...prev, dayIndex]
     );
+  };
+
+  const handleSelectPeriod = (nextPeriod: HabitPeriod) => {
+    setPeriod(nextPeriod);
+    if (!reminderTimeTouched) {
+      setReminderTime(defaultReminderTimeForPeriod(nextPeriod));
+    }
+  };
+
+  const handleToggleReminder = async (next: boolean) => {
+    if (!next) {
+      setReminderEnabled(false);
+      setReminderPermissionHelp(null);
+      return;
+    }
+    let perm = Capacitor.isNativePlatform() ? await refreshNativePermission() : getPermission();
+    if (perm !== 'granted' && perm !== 'unsupported') {
+      perm = await requestPermission();
+    }
+    if (perm === 'granted') {
+      setReminderPermissionHelp(null);
+      if (!reminderTimeTouched) {
+        setReminderTime(defaultReminderTimeForPeriod(period));
+      }
+      setReminderEnabled(true);
+    } else {
+      setReminderEnabled(false);
+      setReminderPermissionHelp(
+        perm === 'unsupported'
+          ? 'Este navegador não suporta notificações do sistema.'
+          : 'As notificações estão bloqueadas. Libere nas configurações do sistema/navegador para receber avisos.'
+      );
+    }
   };
 
   const pickPattern = (pattern: string) => {
@@ -679,7 +777,7 @@ export const HabitModal: React.FC<HabitModalProps> = ({
                     key={opt}
                     role="radio"
                     aria-checked={selected}
-                    onClick={() => setPeriod(opt)}
+                    onClick={() => handleSelectPeriod(opt)}
                     className={`min-h-[44px] px-1 rounded-xl text-[11px] leading-tight font-mono border transition-all ${
                       selected
                         ? 'bg-zinc-950 text-zinc-50 border-zinc-950 dark:bg-zinc-50 dark:text-zinc-950 dark:border-zinc-50 font-semibold'
@@ -695,6 +793,156 @@ export const HabitModal: React.FC<HabitModalProps> = ({
 
           {kind === 'build' && (
             <>
+          {/* Tipo de meta: feito ou não, quantidade ou tempo */}
+          <div className="space-y-2">
+            <span id="habit-amount-mode-label" className="block font-medium text-zinc-700 dark:text-zinc-300">
+              Tipo de meta
+            </span>
+            <div role="radiogroup" aria-labelledby="habit-amount-mode-label" className="grid grid-cols-3 gap-1.5">
+              {([
+                { value: 'binary', label: 'Feito ou não' },
+                { value: 'count', label: 'Quantidade' },
+                { value: 'minutes', label: 'Tempo' }
+              ] as const).map((opt) => {
+                const disabled = goalEnabled && opt.value !== 'binary';
+                return (
+                  <button
+                    type="button"
+                    key={opt.value}
+                    role="radio"
+                    aria-checked={amountMode === opt.value}
+                    disabled={disabled}
+                    onClick={() => setAmountMode(opt.value)}
+                    className={`min-h-[44px] px-2 rounded-xl text-xs font-mono border transition-all disabled:opacity-40 disabled:cursor-not-allowed ${
+                      amountMode === opt.value
+                        ? 'bg-zinc-950 text-zinc-50 border-zinc-950 dark:bg-zinc-50 dark:text-zinc-950 dark:border-zinc-50 font-semibold'
+                        : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {goalEnabled && (
+              <p className="text-[11px] text-zinc-600 dark:text-zinc-400 leading-relaxed">
+                Desative a Meta com Pomo para usar meta de quantidade ou tempo.
+              </p>
+            )}
+
+            {!goalEnabled && amountMode !== 'binary' && (
+              <div className="p-3 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/40 space-y-2.5">
+                {amountMode === 'count' ? (
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label htmlFor="habit-amount-target" className="block font-medium mb-1 text-zinc-700 dark:text-zinc-300">
+                        Meta diária *
+                      </label>
+                      <input
+                        id="habit-amount-target"
+                        type="number"
+                        inputMode="numeric"
+                        min={MIN_AMOUNT_TARGET}
+                        max={MAX_AMOUNT_TARGET}
+                        required
+                        placeholder={String(DEFAULT_COUNT_TARGET)}
+                        value={countTarget}
+                        onChange={(e) => setCountTarget(e.target.value)}
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 focus:outline-none focus:ring-1 focus:ring-zinc-950 dark:focus:ring-zinc-50 text-xs font-mono tabular-nums"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="habit-amount-unit" className="block font-medium mb-1 text-zinc-700 dark:text-zinc-300">
+                        Unidade (opcional)
+                      </label>
+                      <input
+                        id="habit-amount-unit"
+                        type={discreet ? 'password' : 'text'}
+                        autoComplete="off"
+                        maxLength={AMOUNT_UNIT_MAX}
+                        placeholder="Ex: copos"
+                        value={amountUnit}
+                        onChange={(e) => setAmountUnit(e.target.value)}
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 focus:outline-none focus:ring-1 focus:ring-zinc-950 dark:focus:ring-zinc-50 text-xs"
+                      />
+                    </div>
+                  </div>
+                ) : (
+                  <div>
+                    <label htmlFor="habit-amount-target" className="block font-medium mb-1 text-zinc-700 dark:text-zinc-300">
+                      Meta diária (minutos) *
+                    </label>
+                    <input
+                      id="habit-amount-target"
+                      type="number"
+                      inputMode="numeric"
+                      min={MIN_AMOUNT_TARGET}
+                      max={MAX_AMOUNT_TARGET}
+                      required
+                      placeholder={String(DEFAULT_MINUTES_TARGET)}
+                      value={minutesTarget}
+                      onChange={(e) => setMinutesTarget(e.target.value)}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 focus:outline-none focus:ring-1 focus:ring-zinc-950 dark:focus:ring-zinc-50 text-xs font-mono tabular-nums"
+                    />
+                  </div>
+                )}
+                <p className="text-[11px] text-zinc-600 dark:text-zinc-400 leading-relaxed">
+                  O hábito conta como concluído quando o progresso do dia atinge a meta.
+                </p>
+              </div>
+              )}
+            </div>
+
+          {/* Lembrete */}
+          <div
+            className={`p-3 rounded-2xl border space-y-3 transition-colors ${
+              reminderEnabled
+                ? 'bg-zinc-100 dark:bg-zinc-900 border-zinc-400 dark:border-zinc-700'
+                : 'bg-zinc-50 dark:bg-zinc-900/40 border-zinc-200 dark:border-zinc-800'
+            }`}
+          >
+            <Switch
+              label="Lembrar neste horário"
+              description="Notifica no horário escolhido nos dias em que o hábito estiver previsto"
+              checked={reminderEnabled}
+              onChange={(next) => void handleToggleReminder(next)}
+            />
+
+            {reminderEnabled && (
+              <div className="space-y-2 pt-2 border-t border-zinc-200/70 dark:border-zinc-800">
+                <div className="flex items-center justify-between gap-4">
+                  <label htmlFor="habit-reminder-time" className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                    Horário do lembrete
+                  </label>
+                  <input
+                    id="habit-reminder-time"
+                    type="time"
+                    value={reminderTime}
+                    onChange={(e) => {
+                      if (isValidTime(e.target.value)) {
+                        setReminderTime(e.target.value);
+                        setReminderTimeTouched(true);
+                      }
+                    }}
+                    className="min-h-[44px] px-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-base sm:text-xs font-mono tabular-nums focus:outline-none focus:ring-1 focus:ring-zinc-950 dark:focus:ring-zinc-50"
+                  />
+                </div>
+                {!Capacitor.isNativePlatform() && (
+                  <p className="text-[11px] text-zinc-600 dark:text-zinc-400 leading-relaxed">
+                    Na web, o lembrete dispara com o app aberto ou em segundo plano.
+                  </p>
+                )}
+              </div>
+            )}
+
+            {reminderPermissionHelp && (
+              <p role="alert" className="text-[11px] text-zinc-700 dark:text-zinc-300 leading-relaxed">
+                {reminderPermissionHelp}
+              </p>
+            )}
+          </div>
+
           {/* Meta com Pomo */}
           <div
             className={`p-3 rounded-2xl border space-y-3 transition-colors ${
@@ -707,8 +955,9 @@ export const HabitModal: React.FC<HabitModalProps> = ({
               type="button"
               role="switch"
               aria-checked={goalEnabled}
+              disabled={amountMode !== 'binary'}
               onClick={() => setGoalEnabled(!goalEnabled)}
-              className="w-full min-h-[44px] flex items-center justify-between gap-3 text-left"
+              className="w-full min-h-[44px] flex items-center justify-between gap-3 text-left disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <span>
                 <span className="block font-medium text-xs">Meta com Pomo</span>
@@ -729,9 +978,15 @@ export const HabitModal: React.FC<HabitModalProps> = ({
               </span>
             </button>
 
+            {amountMode !== 'binary' && (
+              <p className="text-[11px] text-zinc-600 dark:text-zinc-400 leading-relaxed">
+                Desative a meta de quantidade ou tempo para usar a Meta com Pomo.
+              </p>
+            )}
+
             {goalEnabled && (
               <>
-                <div role="radiogroup" aria-label="Tipo de meta" className="grid grid-cols-2 gap-1.5">
+                <div role="radiogroup" aria-label="Tipo de meta do Pomo" className="grid grid-cols-2 gap-1.5">
                   {(['minutes', 'sessions'] as const).map((type) => (
                     <button
                       type="button"

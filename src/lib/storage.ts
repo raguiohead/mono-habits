@@ -1,22 +1,35 @@
 import { sanitizeMilestonesSeen, type MilestonesSeen } from './milestones';
-import { type Habit, type LogsMap, type GracesMap, type SlipsMap, type PomoSession, type PomoKind, type PomoTask } from '@/types/habit';
+import { sanitizeMonolithSeen } from './monolith';
+import { type Habit, type LogsMap, type ProgressMap, type GracesMap, type SlipsMap, type PomoSession, type PomoKind, type PomoTask } from '@/types/habit';
+import { sanitizeProgress, withNormalizedAmountGoal } from './amountGoals';
 import { sanitizeSlips } from './avoid';
 import { sanitizeLockConfig, type LockConfig } from './lock';
 import { sanitizeGraces } from './graces';
 import { DEFAULT_DURATIONS, clampMinutes, type PomoDurations } from './pomo';
 import { DEFAULT_SETTINGS, sanitizeSettings, type AppSettings } from './settings';
 import { withSanitizedCover } from './covers';
+import { withSanitizedReminderTime } from './habitReminders';
 import { pruneDismissals, type GoalDismissals } from './pomoGoals';
 import { normalizeTask } from './tasks';
+import {
+  sanitizeCalendarEvents,
+  sanitizeCalendarIds,
+  type GoogleCalendarEvent,
+  type GoogleCalendarSummary
+} from './googleCalendarApi';
 
 const HABITS_STORAGE_KEY = 'mono_habits_data_v1';
 const LOGS_STORAGE_KEY = 'mono_habits_logs_v1';
+const PROGRESS_STORAGE_KEY = 'mono_habits_progress_v1';
 const THEME_STORAGE_KEY = 'mono_habits_theme_v1';
 const SETTINGS_STORAGE_KEY = 'mono_habits_settings_v1';
 const WELCOME_KEY = 'mono_habits_welcome_v1';
 const REMINDER_SENT_KEY = 'mono_habits_reminder_sent_v1';
 const REMINDER_SCHEDULED_TODAY_KEY = 'mono_habits_reminder_sched_v1';
+const HABIT_REMINDER_IDS_KEY = 'mono_habits_habit_reminders_v1';
+const HABIT_REMINDER_SENT_KEY = 'mono_habits_habit_reminders_sent_v1';
 const MILESTONES_SEEN_KEY = 'mono_habits_milestones_seen_v1';
+const MONOLITH_SEEN_KEY = 'mono_habits_monolith_seen_v1';
 const DAY_COMPLETE_KEY = 'mono_habits_day_complete_v1';
 const GOAL_DISMISSED_KEY = 'mono_habits_goal_dismissed_v1';
 const GRACES_STORAGE_KEY = 'mono_habits_graces_v1';
@@ -24,6 +37,8 @@ const SLIPS_STORAGE_KEY = 'mono_habits_slips_v1';
 const LOCK_STORAGE_KEY = 'mono_habits_lock_v1';
 const LAST_SYNCED_UID_KEY = 'mono_habits_last_uid_v1';
 const TASKS_STORAGE_KEY = 'mono_habits_tasks_v1';
+const CALENDAR_STORAGE_KEY = 'mono_habits_calendar_v1';
+const REPLAN_DISMISSED_KEY = 'mono_habits_replan_dismissed_v1';
 
 export const DEFAULT_HABITS: Habit[] = [
   {
@@ -94,7 +109,7 @@ export function loadLocalHabits(): Habit[] {
     const raw = localStorage.getItem(HABITS_STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.map(withSanitizedCover) : [];
+    return Array.isArray(parsed) ? parsed.map((h) => withNormalizedAmountGoal(withSanitizedReminderTime(withSanitizedCover(h)))) : [];
   } catch (error) {
     console.error('Falha ao carregar hábitos do localStorage:', error);
     return [];
@@ -129,6 +144,25 @@ export function saveLocalLogs(logs: LogsMap): void {
     localStorage.setItem(LOGS_STORAGE_KEY, JSON.stringify(logs));
   } catch (error) {
     console.error('Falha ao salvar logs no localStorage:', error);
+  }
+}
+
+// ---------- Progresso de quantidade/tempo ----------
+
+export function loadLocalProgress(): ProgressMap {
+  try {
+    const raw = localStorage.getItem(PROGRESS_STORAGE_KEY);
+    return raw ? sanitizeProgress(JSON.parse(raw)) : {};
+  } catch {
+    return {};
+  }
+}
+
+export function saveLocalProgress(progress: ProgressMap): void {
+  try {
+    localStorage.setItem(PROGRESS_STORAGE_KEY, JSON.stringify(progress));
+  } catch (error) {
+    console.error('Falha ao salvar progresso no localStorage:', error);
   }
 }
 
@@ -394,6 +428,63 @@ export function setScheduledTodayReminder(entry: { dateKey: string; time: string
   }
 }
 
+/** IDs nativos (3000–3999) atualmente agendados para lembretes individuais por hábito */
+export function getScheduledHabitReminderIds(): number[] {
+  try {
+    const raw = localStorage.getItem(HABIT_REMINDER_IDS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((id): id is number => typeof id === 'number' && Number.isInteger(id));
+  } catch {
+    return [];
+  }
+}
+
+export function setScheduledHabitReminderIds(ids: number[]): void {
+  try {
+    if (ids.length > 0) {
+      localStorage.setItem(HABIT_REMINDER_IDS_KEY, JSON.stringify(ids));
+    } else {
+      localStorage.removeItem(HABIT_REMINDER_IDS_KEY);
+    }
+  } catch {
+    /* sem armazenamento */
+  }
+}
+
+/** Mapa (habitId -> 'YYYY-MM-DD|HH:MM') de lembretes individuais já enviados na web no dia atual */
+export function getHabitRemindersSent(todayKey: string): Record<string, string> {
+  try {
+    const raw = localStorage.getItem(HABIT_REMINDER_SENT_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return {};
+    const prefix = `${todayKey}|`;
+    const pruned: Record<string, string> = {};
+    for (const [habitId, token] of Object.entries(parsed as Record<string, unknown>)) {
+      if (typeof token === 'string' && token.startsWith(prefix)) {
+        pruned[habitId] = token;
+      }
+    }
+    return pruned;
+  } catch {
+    return {};
+  }
+}
+
+export function setHabitRemindersSent(map: Record<string, string>): void {
+  try {
+    if (Object.keys(map).length > 0) {
+      localStorage.setItem(HABIT_REMINDER_SENT_KEY, JSON.stringify(map));
+    } else {
+      localStorage.removeItem(HABIT_REMINDER_SENT_KEY);
+    }
+  } catch {
+    /* sem armazenamento */
+  }
+}
+
 // ---------- Exportação e limpeza (gestão de conta) ----------
 
 /** Dados do usuário (hábitos, check-ins, Pomo) para exportação em JSON */
@@ -403,6 +494,7 @@ export function exportLocalData() {
     exportedAt: new Date().toISOString(),
     habits: loadLocalHabits(),
     logs: loadLocalLogs(),
+    progress: loadLocalProgress(),
     graces: loadLocalGraces(),
     slips: loadLocalSlips(),
     tasks: loadLocalTasks(),
@@ -448,6 +540,27 @@ export function saveMilestonesSeen(seen: MilestonesSeen): void {
   }
 }
 
+/** Último nível do Monólito já visto neste dispositivo; null = ainda não semeado */
+export function loadMonolithSeen(): number | null {
+  try {
+    const raw = localStorage.getItem(MONOLITH_SEEN_KEY);
+    return raw !== null ? sanitizeMonolithSeen(JSON.parse(raw)) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveMonolithSeen(level: number): void {
+  try {
+    const safe = sanitizeMonolithSeen(level);
+    if (safe !== null) {
+      localStorage.setItem(MONOLITH_SEEN_KEY, JSON.stringify(safe));
+    }
+  } catch {
+    /* sem armazenamento */
+  }
+}
+
 /** Último uid sincronizado com a nuvem neste aparelho (evita misturar dados locais de outra conta) */
 export function getLastSyncedUid(): string | null {
   try {
@@ -476,15 +589,20 @@ export function clearLocalAccountData(): void {
     [
       HABITS_STORAGE_KEY,
       LOGS_STORAGE_KEY,
+      PROGRESS_STORAGE_KEY,
       GRACES_STORAGE_KEY,
       SLIPS_STORAGE_KEY,
       TASKS_STORAGE_KEY,
+      CALENDAR_STORAGE_KEY,
       POMO_SESSIONS_KEY,
       REMINDER_SENT_KEY,
       REMINDER_SCHEDULED_TODAY_KEY,
+      HABIT_REMINDER_SENT_KEY,
       DAY_COMPLETE_KEY,
       MILESTONES_SEEN_KEY,
-      GOAL_DISMISSED_KEY
+      MONOLITH_SEEN_KEY,
+      GOAL_DISMISSED_KEY,
+      REPLAN_DISMISSED_KEY
     ].forEach((k) => localStorage.removeItem(k));
   } catch (error) {
     console.warn('Falha ao limpar dados da conta anterior', error);
@@ -494,6 +612,7 @@ export function clearLocalAccountData(): void {
 export interface SyncCollectionsCounts {
   habits: number;
   logs: number;
+  progress?: number;
   graces: number;
   slips: number;
   pomoSessions: number;
@@ -521,6 +640,7 @@ export function evaluateInitialCloudSync(opts: {
   const cloudEmpty =
     remoteCounts.habits === 0 &&
     remoteCounts.logs === 0 &&
+    (remoteCounts.progress ?? 0) === 0 &&
     remoteCounts.graces === 0 &&
     remoteCounts.slips === 0 &&
     remoteCounts.pomoSessions === 0 &&
@@ -528,6 +648,7 @@ export function evaluateInitialCloudSync(opts: {
   const localHasData =
     localCounts.habits > 0 ||
     localCounts.logs > 0 ||
+    (localCounts.progress ?? 0) > 0 ||
     localCounts.graces > 0 ||
     localCounts.slips > 0 ||
     localCounts.pomoSessions > 0 ||
@@ -543,18 +664,23 @@ export function clearLocalUserData(): void {
     [
       HABITS_STORAGE_KEY,
       LOGS_STORAGE_KEY,
+      PROGRESS_STORAGE_KEY,
       GRACES_STORAGE_KEY,
       SLIPS_STORAGE_KEY,
       LOCK_STORAGE_KEY, // "apagar dados deste dispositivo" também remove o bloqueio (saída para quem esqueceu o PIN)
       TASKS_STORAGE_KEY,
+      CALENDAR_STORAGE_KEY,
       POMO_SESSIONS_KEY,
       POMO_SETTINGS_KEY,
       POMO_TIMER_KEY,
       REMINDER_SENT_KEY,
       REMINDER_SCHEDULED_TODAY_KEY,
+      HABIT_REMINDER_SENT_KEY,
       DAY_COMPLETE_KEY,
       MILESTONES_SEEN_KEY,
+      MONOLITH_SEEN_KEY,
       GOAL_DISMISSED_KEY,
+      REPLAN_DISMISSED_KEY,
       LAST_SYNCED_UID_KEY
     ].forEach((k) => localStorage.removeItem(k));
   } catch (error) {
@@ -578,5 +704,150 @@ export function setAcceptedPolicyVersion(version: string): void {
     localStorage.setItem(WELCOME_KEY, version);
   } catch {
     /* sem armazenamento: o aviso reaparece na próxima abertura */
+  }
+}
+
+// ---------- Google Agenda (preferências e cache local do dia de hoje) ----------
+
+export interface StoredCalendarTodayCache {
+  dateKey: string;
+  events: GoogleCalendarEvent[];
+  fetchedAt: number;
+}
+
+export interface StoredCalendarState {
+  enabled: boolean;
+  calendarIds: string[];
+  calendars?: GoogleCalendarSummary[];
+  updatedAt: number;
+  lastSyncAt?: number;
+  todayCache?: StoredCalendarTodayCache;
+}
+
+const DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function sanitizeCalendarsList(raw: unknown): GoogleCalendarSummary[] {
+  if (!Array.isArray(raw)) return [];
+  const out: GoogleCalendarSummary[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const r = item as Record<string, unknown>;
+    if (typeof r.id !== 'string' || !r.id.trim() || typeof r.summary !== 'string' || !r.summary.trim()) {
+      continue;
+    }
+    out.push({
+      id: r.id.trim(),
+      summary: r.summary.trim(),
+      ...(typeof r.description === 'string' && r.description.trim() ? { description: r.description.trim() } : {}),
+      ...(r.primary === true ? { primary: true } : {}),
+      ...(r.selected === true ? { selected: true } : {}),
+      ...(typeof r.accessRole === 'string' ? { accessRole: r.accessRole } : {})
+    });
+  }
+  return out;
+}
+
+export function loadCalendarState(): StoredCalendarState | null {
+  try {
+    const raw = localStorage.getItem(CALENDAR_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return null;
+    const p = parsed as Record<string, unknown>;
+    const enabled = Boolean(p.enabled);
+    const calendarIds = sanitizeCalendarIds(p.calendarIds);
+    const calendars = Array.isArray(p.calendars) ? sanitizeCalendarsList(p.calendars) : undefined;
+    const updatedAt =
+      typeof p.updatedAt === 'number' && Number.isFinite(p.updatedAt) && p.updatedAt >= 0 ? p.updatedAt : 0;
+    const lastSyncAt =
+      typeof p.lastSyncAt === 'number' && Number.isFinite(p.lastSyncAt) && p.lastSyncAt > 0
+        ? p.lastSyncAt
+        : undefined;
+
+    let todayCache: StoredCalendarTodayCache | undefined;
+    if (p.todayCache && typeof p.todayCache === 'object') {
+      const tc = p.todayCache as Record<string, unknown>;
+      if (
+        typeof tc.dateKey === 'string' &&
+        DATE_KEY_RE.test(tc.dateKey) &&
+        typeof tc.fetchedAt === 'number' &&
+        Number.isFinite(tc.fetchedAt)
+      ) {
+        todayCache = {
+          dateKey: tc.dateKey,
+          events: sanitizeCalendarEvents(tc.events),
+          fetchedAt: tc.fetchedAt
+        };
+      }
+    }
+
+    return {
+      enabled,
+      calendarIds,
+      ...(calendars ? { calendars } : {}),
+      updatedAt,
+      ...(lastSyncAt !== undefined ? { lastSyncAt } : {}),
+      ...(todayCache ? { todayCache } : {})
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function saveCalendarState(state: StoredCalendarState): void {
+  try {
+    const sanitized: StoredCalendarState = {
+      enabled: Boolean(state.enabled),
+      calendarIds: sanitizeCalendarIds(state.calendarIds),
+      ...(state.calendars ? { calendars: sanitizeCalendarsList(state.calendars) } : {}),
+      updatedAt: Number.isFinite(state.updatedAt) && state.updatedAt >= 0 ? state.updatedAt : Date.now(),
+      ...(state.lastSyncAt !== undefined && Number.isFinite(state.lastSyncAt) && state.lastSyncAt > 0
+        ? { lastSyncAt: state.lastSyncAt }
+        : {}),
+      ...(state.todayCache && DATE_KEY_RE.test(state.todayCache.dateKey)
+        ? {
+            todayCache: {
+              dateKey: state.todayCache.dateKey,
+              events: sanitizeCalendarEvents(state.todayCache.events),
+              fetchedAt: state.todayCache.fetchedAt
+            }
+          }
+        : {})
+    };
+    localStorage.setItem(CALENDAR_STORAGE_KEY, JSON.stringify(sanitized));
+  } catch (error) {
+    console.warn('Falha ao salvar preferências do Google Agenda no localStorage:', error);
+  }
+}
+
+export function clearCalendarState(): void {
+  try {
+    localStorage.removeItem(CALENDAR_STORAGE_KEY);
+  } catch {
+    /* ignora falha de storage */
+  }
+}
+
+// ---------- Replanejar o dia ----------
+
+/** Última data (YYYY-MM-DD) em que o aviso de replanejamento foi dispensado */
+export function getReplanDismissedDate(): string | null {
+  try {
+    const val = localStorage.getItem(REPLAN_DISMISSED_KEY);
+    return val && /^\d{4}-\d{2}-\d{2}$/.test(val) ? val : null;
+  } catch {
+    return null;
+  }
+}
+
+export function setReplanDismissedDate(dateKey: string | null): void {
+  try {
+    if (dateKey && /^\d{4}-\d{2}-\d{2}$/.test(dateKey)) {
+      localStorage.setItem(REPLAN_DISMISSED_KEY, dateKey);
+    } else {
+      localStorage.removeItem(REPLAN_DISMISSED_KEY);
+    }
+  } catch {
+    /* sem armazenamento */
   }
 }

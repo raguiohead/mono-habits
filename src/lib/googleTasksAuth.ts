@@ -8,7 +8,7 @@ import {
 export { isNoCredentialsError, isNativeSignInCanceled, NO_GOOGLE_ACCOUNTS_MESSAGE };
 
 export interface GoogleTasksAuthPlugin {
-  authorize(options?: { interactive?: boolean }): Promise<{ accessToken: string }>;
+  authorize(options?: { interactive?: boolean; scopes?: string[] }): Promise<{ accessToken: string }>;
 }
 
 export const GoogleTasksAuth = registerPlugin<GoogleTasksAuthPlugin>('GoogleTasksAuth');
@@ -152,7 +152,47 @@ export function formatGoogleTasksError(error: unknown): string | null {
   }
 }
 
+export const GOOGLE_CALENDAR_API_DISABLED_MESSAGE =
+  'A API do Google Agenda está desativada no Google Cloud. Ative-a no console do projeto e tente de novo.';
+
+export const GOOGLE_CALENDAR_PERMISSION_DENIED_MESSAGE =
+  'Permissão para ler o Google Agenda não concedida. Autorize o acesso para exibir seus eventos.';
+
+export const GOOGLE_CALENDAR_GENERIC_ERROR_MESSAGE =
+  'Não foi possível conectar ao Google Agenda. Tente novamente mais tarde.';
+
+export const GOOGLE_CALENDAR_CONSENT_REQUIRED_MESSAGE =
+  'Autorização necessária para ler o Google Agenda. Reconecte sua conta.';
+
+/**
+ * Retorna mensagem em PT-BR para erros do Google Agenda sem JSON cru.
+ * Retorna `null` caso o erro seja cancelamento pelo usuário (ação silenciosa).
+ */
+export function formatGoogleCalendarError(error: unknown): string | null {
+  const kind = classifyGoogleTasksError(error);
+  switch (kind) {
+    case 'canceled':
+      return null;
+    case 'no_credentials':
+      return NO_GOOGLE_ACCOUNTS_MESSAGE;
+    case 'consent_required':
+      return GOOGLE_CALENDAR_CONSENT_REQUIRED_MESSAGE;
+    case 'api_disabled':
+      return GOOGLE_CALENDAR_API_DISABLED_MESSAGE;
+    case 'permission_denied':
+      return GOOGLE_CALENDAR_PERMISSION_DENIED_MESSAGE;
+    case 'network':
+      return GOOGLE_TASKS_NETWORK_ERROR_MESSAGE;
+    case 'session_expired':
+      return 'Sessão do Google Agenda expirada. Reconecte sua conta.';
+    case 'generic':
+    default:
+      return GOOGLE_CALENDAR_GENERIC_ERROR_MESSAGE;
+  }
+}
+
 export const TASKS_SCOPE = 'https://www.googleapis.com/auth/tasks';
+export const CALENDAR_READONLY_SCOPE = 'https://www.googleapis.com/auth/calendar.readonly';
 
 export const GOOGLE_WEB_CLIENT_ID =
   (import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined) ||
@@ -164,32 +204,83 @@ interface TokenCache {
 }
 
 /**
- * TOKEN DE ACESSO EXCLUSIVAMENTE EM MEMÓRIA.
- * Conforme requisito de segurança, nunca é gravado no Firestore ou localStorage.
+ * TOKENS DE ACESSO EXCLUSIVAMENTE EM MEMÓRIA, indexados pelo conjunto normalizado de escopos.
+ * Conforme requisito de segurança, nunca são gravados no Firestore ou localStorage.
  */
-let inMemoryToken: TokenCache | null = null;
+const inMemoryTokens = new Map<string, TokenCache>();
+
+function normalizeScopes(scopes: string[]): string[] {
+  const unique = Array.from(new Set(scopes.map((s) => s.trim()).filter(Boolean)));
+  unique.sort();
+  return unique;
+}
+
+function getScopeKey(scopes: string[]): string {
+  return normalizeScopes(scopes).join(' ');
+}
+
+function isOnlyTasksScope(scopes: string[]): boolean {
+  return scopes.length === 1 && scopes[0] === TASKS_SCOPE;
+}
 
 /**
- * Retorna true se houver token válido em memória (com margem de 60 segundos antes de expirar).
+ * Retorna true se houver token válido em memória para o conjunto de escopos
+ * (com margem de 60 segundos antes de expirar).
  */
+export function hasValidGoogleToken(scopes: string[]): boolean {
+  const key = getScopeKey(scopes);
+  if (!key) return false;
+  const cached = inMemoryTokens.get(key);
+  if (!cached) return false;
+  return Date.now() < cached.expiresAt - 60_000;
+}
+
 /**
  * Sync em background (sem gesto do usuário) só pode pedir token quando isso não abre UI:
  * no Android o plugin nativo obtém o token em silêncio; na web o GIS abriria um popup (bloqueado sem clique).
  */
-export function canSyncInBackground(): boolean {
-  return Capacitor.isNativePlatform() || hasValidTasksToken();
-}
-
-export function hasValidTasksToken(): boolean {
-  if (!inMemoryToken) return false;
-  return Date.now() < inMemoryToken.expiresAt - 60_000;
+export function canSyncGoogleInBackground(scopes: string[]): boolean {
+  return Capacitor.isNativePlatform() || hasValidGoogleToken(scopes);
 }
 
 /**
- * Limpa o token em memória (ao desconectar ou em caso de token inválido/revogado).
+ * Limpa o token em memória para um conjunto específico de escopos (ou todos se omitido).
+ */
+export function clearGoogleToken(scopes?: string[]): void {
+  if (!scopes) {
+    inMemoryTokens.clear();
+    return;
+  }
+  const key = getScopeKey(scopes);
+  if (key) {
+    inMemoryTokens.delete(key);
+  }
+}
+
+export function canSyncInBackground(): boolean {
+  return canSyncGoogleInBackground([TASKS_SCOPE]);
+}
+
+export function hasValidTasksToken(): boolean {
+  return hasValidGoogleToken([TASKS_SCOPE]);
+}
+
+/**
+ * Limpa o token em memória do Google Tasks (ao desconectar ou em caso de token inválido/revogado).
  */
 export function clearTasksToken(): void {
-  inMemoryToken = null;
+  clearGoogleToken([TASKS_SCOPE]);
+}
+
+export function hasValidCalendarToken(): boolean {
+  return hasValidGoogleToken([CALENDAR_READONLY_SCOPE]);
+}
+
+/**
+ * Limpa o token em memória do Google Agenda.
+ */
+export function clearCalendarToken(): void {
+  clearGoogleToken([CALENDAR_READONLY_SCOPE]);
 }
 
 /**
@@ -220,18 +311,20 @@ function loadGsiScript(): Promise<void> {
 /**
  * Solicita token de acesso na Web via Google Identity Services Token Client.
  */
-async function getWebTasksToken(interactive = true): Promise<string> {
+async function getWebGoogleToken(scopes: string[], interactive = true): Promise<string> {
   await loadGsiScript();
   const google = (window as any).google;
   if (!google?.accounts?.oauth2) {
     throw new Error('Google Identity Services indisponível.');
   }
 
+  const key = getScopeKey(scopes);
+
   return new Promise((resolve, reject) => {
     try {
       const client = google.accounts.oauth2.initTokenClient({
         client_id: GOOGLE_WEB_CLIENT_ID,
-        scope: TASKS_SCOPE,
+        scope: key,
         callback: (resp: { access_token?: string; expires_in?: number; error?: string }) => {
           if (resp.error) {
             reject(new Error(`Erro OAuth Google: ${resp.error}`));
@@ -242,18 +335,18 @@ async function getWebTasksToken(interactive = true): Promise<string> {
             return;
           }
           const expiresInSeconds = Number(resp.expires_in) || 3600;
-          inMemoryToken = {
+          inMemoryTokens.set(key, {
             token: resp.access_token,
             expiresAt: Date.now() + expiresInSeconds * 1000
-          };
+          });
           resolve(resp.access_token);
         },
         error_callback: (err: unknown) => {
-          reject(err instanceof Error ? err : new Error('Falha na autenticação do Google Tasks.'));
+          reject(err instanceof Error ? err : new Error('Falha na autenticação com o Google.'));
         }
       });
 
-      // Se interactive = false, tenta silenciosamente (prompt vazio); se falhar o usuário deve clicar em conectar
+      // Se interactive = false, tenta silenciosamente (prompt "none"); se falhar o usuário deve clicar em conectar
       client.requestAccessToken({ prompt: interactive ? '' : 'none' });
     } catch (err) {
       reject(err);
@@ -264,25 +357,27 @@ async function getWebTasksToken(interactive = true): Promise<string> {
 /**
  * Solicita token de acesso no Android via plugin nativo GoogleTasksAuth.
  */
-async function getNativeTasksToken(interactive = true): Promise<string> {
+async function getNativeGoogleToken(scopes: string[], interactive = true): Promise<string> {
+  const key = getScopeKey(scopes);
   try {
-    const result = await GoogleTasksAuth.authorize({ interactive });
+    const options = isOnlyTasksScope(scopes) ? { interactive } : { interactive, scopes };
+    const result = await GoogleTasksAuth.authorize(options);
     const accessToken = result?.accessToken;
     if (!accessToken) {
       throw new Error(
-        'O plugin nativo GoogleTasksAuth não retornou o accessToken com o escopo do Google Tasks.'
+        'O plugin nativo GoogleTasksAuth não retornou o accessToken para os escopos solicitados.'
       );
     }
 
     // Token nativo dura em média 3600s
-    inMemoryToken = {
+    inMemoryTokens.set(key, {
       token: accessToken,
       expiresAt: Date.now() + 3500 * 1000
-    };
+    });
 
     return accessToken;
   } catch (error: any) {
-    console.error('[GoogleTasksAuth Native]', error);
+    console.error('[GoogleAuth Native]', error);
     if (isConsentRequiredError(error)) {
       const consentErr: any = new Error('Consent required');
       consentErr.code = 'consent_required';
@@ -293,19 +388,50 @@ async function getNativeTasksToken(interactive = true): Promise<string> {
 }
 
 /**
+ * Obtém token de acesso Google para o conjunto de escopos informado.
+ * Reutiliza cache em memória isolado por conjunto de escopos quando ainda válido.
+ */
+export async function getGoogleToken(opts: {
+  scopes: string[];
+  interactive?: boolean;
+}): Promise<string> {
+  const normalized = normalizeScopes(opts.scopes);
+  if (normalized.length === 0) {
+    throw new Error('Informe ao menos um escopo OAuth do Google.');
+  }
+
+  const key = normalized.join(' ');
+  const cached = inMemoryTokens.get(key);
+  if (cached && Date.now() < cached.expiresAt - 60_000) {
+    return cached.token;
+  }
+
+  const interactive = opts.interactive ?? true;
+
+  if (Capacitor.isNativePlatform()) {
+    return await getNativeGoogleToken(normalized, interactive);
+  }
+
+  return await getWebGoogleToken(normalized, interactive);
+}
+
+/**
  * Obtém o token de acesso com escopo do Google Tasks.
  * Se já houver token válido em memória, reutiliza sem chamar a rede.
  */
 export async function getTasksToken(opts?: { interactive?: boolean }): Promise<string> {
-  if (hasValidTasksToken() && inMemoryToken) {
-    return inMemoryToken.token;
-  }
+  return await getGoogleToken({
+    scopes: [TASKS_SCOPE],
+    interactive: opts?.interactive ?? true
+  });
+}
 
-  const interactive = opts?.interactive ?? true;
-
-  if (Capacitor.isNativePlatform()) {
-    return await getNativeTasksToken(interactive);
-  }
-
-  return await getWebTasksToken(interactive);
+/**
+ * Obtém o token de acesso somente leitura do Google Agenda.
+ */
+export async function getCalendarToken(opts?: { interactive?: boolean }): Promise<string> {
+  return await getGoogleToken({
+    scopes: [CALENDAR_READONLY_SCOPE],
+    interactive: opts?.interactive ?? true
+  });
 }
