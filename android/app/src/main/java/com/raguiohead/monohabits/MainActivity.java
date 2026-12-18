@@ -10,6 +10,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(GoogleTasksAuthPlugin.class);
         registerPlugin(HomeWidgetPlugin.class);
         registerPlugin(QuickCapturePlugin.class);
+        registerPlugin(DeviceAuthPlugin.class);
         super.onCreate(savedInstanceState);
     }
 }
