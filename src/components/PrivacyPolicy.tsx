@@ -64,8 +64,9 @@ export const PrivacyContent: React.FC = () => (
         <li>
           <strong>Bloqueio do app (opcional):</strong> se você ativar, guardamos neste aparelho apenas o hash
           do seu PIN (PBKDF2 com sal), o tempo de bloqueio e, se usar biometria, o identificador da credencial
-          WebAuthn. O PIN em si e dados biométricos nunca são guardados nem enviados; nada disso vai para a
-          nuvem nem para a exportação.
+          WebAuthn (na web) ou apenas um marcador de que a biometria do sistema está ligada (no app Android, em que a
+          verificação é feita pelo próprio Android). O PIN em si e dados biométricos nunca são guardados nem enviados;
+          nada disso vai para a nuvem nem para a exportação.
         </li>
         <li>
           <strong>Conta Google (opcional, somente se você conectar):</strong> o app não cria conta nem identificador anônimo automaticamente. Se você optar por entrar com o Google, tratamos o identificador único da sua conta (UID), seu nome, e-mail e foto de
@@ -73,6 +74,12 @@ export const PrivacyContent: React.FC = () => (
         </li>
         <li>
           <strong>Google Tasks (opcional, somente se você ativar a sincronização):</strong> se você conectar sua lista do Google Tasks nas Configurações, o app solicita autorização para acessar suas tarefas através do escopo <code>https://www.googleapis.com/auth/tasks</code>. Esse acesso é usado exclusivamente para ler, criar, editar e marcar como concluídas as tarefas na lista selecionada por você, mantendo-as sincronizadas com suas tarefas de foco do app. O token de acesso temporário é mantido exclusivamente na memória volátil do dispositivo durante a execução e nunca é salvo no armazenamento local (localStorage) nem no Firestore. Você pode desconectar o Google Tasks a qualquer momento nas configurações.
+        </li>
+        <li>
+          <strong>Google Agenda (opcional, somente se você conectar):</strong> se você conectar o Google Agenda em Configurações &gt; Integrações, o app solicita o escopo somente leitura <code>https://www.googleapis.com/auth/calendar.readonly</code>. Ele é usado exclusivamente para listar suas agendas e ler os eventos do dia exibido na linha do tempo do Foco, das agendas que você escolher; o app nunca cria, altera ou apaga eventos. O token de acesso fica apenas na memória do dispositivo. Os eventos do dia de hoje ficam guardados neste aparelho (localStorage) para a linha do tempo abrir mais rápido, e só a lista de agendas escolhidas é sincronizada com a sua conta na nuvem. Os eventos não são enviados ao Firestore. Você pode desconectar a qualquer momento nas configurações.
+        </li>
+        <li>
+          <strong>Widget de tela inicial (Android, opcional):</strong> se você adicionar o widget, o app guarda no armazenamento privado do aplicativo, neste aparelho, um resumo dos hábitos de hoje e de amanhã (nome, ícone e se foi concluído) para o widget exibir e permitir marcar hábitos sem abrir o app. Com o bloqueio por PIN ou o Modo discreto ligados, nenhum nome é guardado: o widget mostra só o progresso do dia. Esse resumo não sai do aparelho.
         </li>
         <li>
           <strong>Verificação de atualização no Android:</strong> somente no aplicativo instalado no Android (APK), o app consulta a API pública de lançamentos do GitHub ao abrir e ao voltar ao primeiro plano (no máximo uma vez a cada 6 horas, ou quando você toca em &ldquo;Verificar atualizações&rdquo;). Essa consulta envia apenas seu endereço IP e o cabeçalho técnico do aplicativo (User-Agent) ao GitHub, sem qualquer dado de hábitos ou de conta.
@@ -115,8 +122,8 @@ export const PrivacyContent: React.FC = () => (
 
     <Section title="5. Notificações agendadas localmente">
       <p>
-        Os lembretes diários e o aviso de fim do Pomo são gerados e agendados localmente no próprio dispositivo, sem servidor de push: na web, pelo navegador e Service Worker enquanto o app estiver aberto ou instalado; no Android, pelo agendador de notificações locais do sistema para os próximos 7 dias (funcionando mesmo com o app fechado). Eles
-        mostram apenas a quantidade de hábitos pendentes (e a taxa da semana no domingo, se ativada), nunca os nomes dos hábitos. Você pode desativá-los
+        Os lembretes diários, os lembretes de cada hábito e o aviso de fim do Pomo são gerados e agendados localmente no próprio dispositivo, sem servidor de push: na web, pelo navegador e Service Worker enquanto o app estiver aberto ou instalado; no Android, pelo agendador de notificações locais do sistema para os próximos 7 dias (funcionando mesmo com o app fechado). Eles
+        O lembrete diário mostra apenas a quantidade de hábitos pendentes (e a taxa da semana no domingo, se ativada), nunca os nomes dos hábitos. O lembrete de um hábito mostra o nome dele e o horário, exceto com o bloqueio por PIN ou o Modo discreto ligados, ou quando o nome do hábito está oculto: nesses casos aparece só &ldquo;Hora de um hábito&rdquo;. Você pode desativá-los
         a qualquer momento em Configurações ou nas permissões do sistema/navegador.
       </p>
     </Section>
@@ -127,7 +134,7 @@ export const PrivacyContent: React.FC = () => (
       </p>
       <ul className="list-disc pl-4 space-y-1">
         <li>
-          <strong>Google LLC (Firebase, Google Fonts e Google Tasks):</strong> autenticação Google, banco de dados em nuvem (quando você conecta sua conta), sincronização com Google Tasks (somente quando você autoriza e conecta), entrega de fontes e, somente se você ligar, estatísticas de uso (Google Analytics para Firebase) e avisos por push (Firebase Cloud Messaging).
+          <strong>Google LLC (Firebase, Google Fonts, Google Tasks e Google Agenda):</strong> autenticação Google, banco de dados em nuvem (quando você conecta sua conta), sincronização com Google Tasks e leitura de eventos do Google Agenda (somente quando você autoriza e conecta), entrega de fontes e, somente se você ligar, estatísticas de uso (Google Analytics para Firebase) e avisos por push (Firebase Cloud Messaging).
         </li>
         <li>
           <strong>GitHub, Inc.:</strong> hospedagem e consulta de novas versões do APK no Android (recebe apenas IP e User-Agent a cada verificação).

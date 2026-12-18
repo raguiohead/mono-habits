@@ -41,8 +41,16 @@ describe('busca e filtros', () => {
     expect(filterFaq(FAQ, 'xyzxyz', null)).toEqual([]);
   });
   it('categoria e busca combinam', () => {
-    expect(filterFaq(FAQ, 'lembrete', 'habitos')).toEqual([]);
-    expect(filterFaq(FAQ, 'lembrete', 'conta').length).toBeGreaterThan(0);
+    expect(filterFaq(FAQ, 'exporto', 'habitos')).toEqual([]);
+    expect(filterFaq(FAQ, 'exporto', 'conta').map((f) => f.id)).toContain('dados');
+    expect(filterFaq(FAQ, 'lembrete', 'habitos').map((f) => f.id)).toContain('lembrete-habito');
+    expect(filterFaq(FAQ, 'lembrete', 'conta').map((f) => f.id)).toContain('lembrete');
+  });
+  it('cobre as funções da 1.6.0', () => {
+    const ids = FAQ.map((f) => f.id);
+    for (const id of ['quantidade', 'lembrete-habito', 'monolito', 'replanejar', 'linha-do-tempo', 'widget', 'captura-rapida']) {
+      expect(ids).toContain(id);
+    }
   });
   it('encontra ajuda de tarefas ao pesquisar por google tasks ou beta', () => {
     const resGoogle = filterFaq(FAQ, 'google tasks', null);
