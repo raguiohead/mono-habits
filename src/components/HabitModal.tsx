@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Capacitor } from '@capacitor/core';
-import { X, Eye, EyeOff, Minus, Plus, ImagePlus, Trash2, Loader2 } from 'lucide-react';
+import { X, Eye, EyeOff, Minus, Plus, ImagePlus, Trash2, Loader2, AlertCircle } from 'lucide-react';
 import { HabitCover } from './HabitCover';
 import { CoverFramer } from './CoverFramer';
 import { Switch } from './settingsControls';
@@ -79,7 +79,7 @@ export const HabitModal: React.FC<HabitModalProps> = ({
   const [coverError, setCoverError] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
   const coverJob = useRef(0); // invalida processamentos pendentes ao reabrir/fechar
-  const { habits } = useHabits();
+  const { habits, showToast } = useHabits();
   // Modo discreto global: o nome e a descrição aparecem mascarados enquanto se edita
   const { active: discreet } = useDiscreet();
   // Destaque do layout bento: limite de MAX_FEATURED (editar um já destacado não conta contra si)
@@ -122,9 +122,22 @@ export const HabitModal: React.FC<HabitModalProps> = ({
       setIcon(initialHabit.icon || 'target');
       setHideTitle(Boolean(initialHabit.hideTitle));
       setPeriod(initialPeriod);
-      setReminderEnabled(Boolean(savedReminder) && initialKind !== 'avoid');
+      const hasSavedReminder = Boolean(savedReminder) && initialKind !== 'avoid';
+      setReminderEnabled(hasSavedReminder);
       setReminderTime(savedReminder ?? defaultReminderTimeForPeriod(initialPeriod));
       setReminderTimeTouched(Boolean(savedReminder));
+      if (hasSavedReminder && !Capacitor.isNativePlatform()) {
+        const perm = getPermission();
+        if (perm === 'unsupported') {
+          setReminderPermissionHelp(
+            'Este navegador não suporta notificações. O horário será salvo apenas para posicionar o hábito na visão Dia.'
+          );
+        } else if (perm === 'denied') {
+          setReminderPermissionHelp(
+            'Notificações bloqueadas no navegador. O horário vale na visão Dia; para receber avisos, clique no ícone de cadeado ou configurações na barra de endereço e permita notificações.'
+          );
+        }
+      }
       setFeatured(Boolean(initialHabit.featured));
       setKind(initialKind);
       const goal = normalizePomoGoal(initialHabit.pomoGoal);
@@ -250,23 +263,51 @@ export const HabitModal: React.FC<HabitModalProps> = ({
       setReminderPermissionHelp(null);
       return;
     }
-    let perm = Capacitor.isNativePlatform() ? await refreshNativePermission() : getPermission();
-    if (perm !== 'granted' && perm !== 'unsupported') {
+
+    if (Capacitor.isNativePlatform()) {
+      let perm = await refreshNativePermission();
+      if (perm !== 'granted' && perm !== 'unsupported') {
+        perm = await requestPermission();
+      }
+      if (perm === 'granted') {
+        setReminderPermissionHelp(null);
+        if (!reminderTimeTouched) {
+          setReminderTime(defaultReminderTimeForPeriod(period));
+        }
+        setReminderEnabled(true);
+      } else {
+        setReminderEnabled(false);
+        setReminderPermissionHelp(
+          perm === 'unsupported'
+            ? 'Este navegador não suporta notificações do sistema.'
+            : 'As notificações estão bloqueadas. Libere nas configurações do sistema/navegador para receber avisos.'
+        );
+      }
+      return;
+    }
+
+    // Na web: permite escolher o horário mesmo sem permissão (ele também posiciona o hábito na visão Dia)
+    let perm = getPermission();
+    if (perm === 'default') {
       perm = await requestPermission();
     }
+    if (!reminderTimeTouched) {
+      setReminderTime(defaultReminderTimeForPeriod(period));
+    }
+    setReminderEnabled(true);
+
     if (perm === 'granted') {
       setReminderPermissionHelp(null);
-      if (!reminderTimeTouched) {
-        setReminderTime(defaultReminderTimeForPeriod(period));
-      }
-      setReminderEnabled(true);
-    } else {
-      setReminderEnabled(false);
+    } else if (perm === 'unsupported') {
       setReminderPermissionHelp(
-        perm === 'unsupported'
-          ? 'Este navegador não suporta notificações do sistema.'
-          : 'As notificações estão bloqueadas. Libere nas configurações do sistema/navegador para receber avisos.'
+        'Este navegador não suporta notificações. O horário será salvo apenas para posicionar o hábito na visão Dia.'
       );
+      showToast('Navegador sem suporte a notificações. Horário salvo para a visão Dia.');
+    } else {
+      setReminderPermissionHelp(
+        'Notificações bloqueadas no navegador. O horário será salvo para a visão Dia; para receber avisos, clique no ícone de cadeado ou configurações na barra de endereço e permita notificações.'
+      );
+      showToast('Notificações bloqueadas no navegador. Libere nas configurações do site para receber avisos.');
     }
   };
 
@@ -928,7 +969,7 @@ export const HabitModal: React.FC<HabitModalProps> = ({
                     className="min-h-[44px] px-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-base sm:text-xs font-mono tabular-nums focus:outline-none focus:ring-1 focus:ring-zinc-950 dark:focus:ring-zinc-50"
                   />
                 </div>
-                {!Capacitor.isNativePlatform() && (
+                {!Capacitor.isNativePlatform() && !reminderPermissionHelp && (
                   <p className="text-[11px] text-zinc-600 dark:text-zinc-400 leading-relaxed">
                     Na web, o lembrete dispara com o app aberto ou em segundo plano.
                   </p>
@@ -937,9 +978,13 @@ export const HabitModal: React.FC<HabitModalProps> = ({
             )}
 
             {reminderPermissionHelp && (
-              <p role="alert" className="text-[11px] text-zinc-700 dark:text-zinc-300 leading-relaxed">
-                {reminderPermissionHelp}
-              </p>
+              <div
+                role="alert"
+                className="flex items-start gap-2 p-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-[11px] text-zinc-800 dark:text-zinc-200 leading-relaxed"
+              >
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-zinc-700 dark:text-zinc-300" aria-hidden="true" />
+                <span>{reminderPermissionHelp}</span>
+              </div>
             )}
           </div>
 
