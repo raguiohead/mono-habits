@@ -4,10 +4,12 @@ import { WeeklyStrip } from './WeeklyStrip';
 import { HabitItem } from './HabitItem';
 import { Monolith } from './Monolith';
 import { DayTimeline } from './DayTimeline';
+import { PomoTasks } from './PomoTasks';
 import { InlineNotice } from './InlineNotice';
 import { ReplanModal } from './ReplanModal';
 import { useHabits } from '@/context/HabitsContext';
 import { useTasks } from '@/context/TasksContext';
+import { DESKTOP_MEDIA_QUERY, useMediaQuery } from '@/hooks/useMediaQuery';
 import { parseDateKey, formatFriendlyDate, toDateKey } from '@/lib/dateUtils';
 import {
   PERIOD_LABEL,
@@ -279,221 +281,286 @@ export const DailyFocus: React.FC<DailyFocusProps> = ({
   const [overrides, setOverrides] = useState<Partial<Record<HabitPeriod, { open: boolean; complete: boolean }>>>({});
   useEffect(() => setOverrides({}), [selectedDateKey]);
 
-  return (
-    <div className="space-y-6">
-      {/* Fita Semanal */}
-      <WeeklyStrip />
+  const isDesktop = useMediaQuery(DESKTOP_MEDIA_QUERY);
 
-      {/* Aviso de Replanejamento */}
-      {showReplanNotice && (
-        <InlineNotice
-          text={formatReplanNoticeText(replanPlan)}
-          actionLabel="Replanejar"
-          onAction={() => setIsReplanOpen(true)}
-          onDismiss={handleDismissReplan}
-          regionLabel="Replanejar o dia"
-          dismissLabel="Dispensar aviso de replanejamento"
-        />
-      )}
-
-      {/* Alternância Lista | Dia */}
-      <div
-        role="tablist"
-        aria-label="Modo de visualização do Foco"
-        className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-zinc-100 dark:bg-zinc-800/80 border border-zinc-200 dark:border-zinc-800"
-      >
-        <button
-          type="button"
-          role="tab"
-          aria-selected={focusView === 'list'}
-          onClick={() => updateSettings({ focusView: 'list' })}
-          className={`min-h-[44px] rounded-lg text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950 dark:focus-visible:ring-zinc-50 ${
-            focusView === 'list'
-              ? 'bg-white dark:bg-zinc-900 text-zinc-950 dark:text-zinc-50 font-semibold shadow-xs'
-              : 'font-medium text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-50'
-          }`}
-        >
-          Lista
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={focusView === 'day'}
-          onClick={() => updateSettings({ focusView: 'day' })}
-          className={`min-h-[44px] rounded-lg text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950 dark:focus-visible:ring-zinc-50 ${
-            focusView === 'day'
-              ? 'bg-white dark:bg-zinc-900 text-zinc-950 dark:text-zinc-50 font-semibold shadow-xs'
-              : 'font-medium text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-50'
-          }`}
-        >
-          Dia
-        </button>
-      </div>
-
-      {focusView === 'day' ? (
-        <DayTimeline
-          selectedDateKey={selectedDateKey}
-          now={now}
-          onOpenEditModal={onOpenEditModal}
-        />
-      ) : (
-        <>
-          {/* Cabeçalho da Data & Barra de Progresso */}
-      <div className="p-4 sm:p-5 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/60 shadow-xs space-y-3">
-        <div className="flex items-center justify-between gap-4">
-          <div className="min-w-0 flex-1 space-y-3">
-            <div>
-              <h2 className="text-xs font-mono uppercase tracking-wider text-zinc-600 dark:text-zinc-400">
-                Progresso Diário
-              </h2>
-              <p className="text-sm font-semibold tracking-tight mt-0.5">
-                {formatFriendlyDate(selectedDateKey)}
-              </p>
-            </div>
-
-            {/* Número protagonista: largura reservada (5ch = "10/10") para não haver salto de layout */}
-            <div className="flex items-baseline gap-3 flex-wrap" aria-live="polite" aria-atomic="true">
-              <span className="sr-only">
-                {completedCount} de {dueHabits.length}{' '}
-                {pluralWord(dueHabits.length, 'hábito concluído', 'hábitos concluídos')}, {progressPercent}% do dia
-              </span>
-              <span
-                aria-hidden="true"
-                className="inline-block min-w-[5ch] text-5xl font-bold font-mono tabular-nums tracking-tighter leading-none"
-              >
-                {completedCount}/{dueHabits.length}
-              </span>
-              <span
-                aria-hidden="true"
-                className="text-xs font-mono tabular-nums text-zinc-600 dark:text-zinc-400"
-              >
-                <span className="inline-block min-w-[3ch] text-right">{progressPercent}%</span> do dia
-              </span>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('stats')}
-            aria-label={monolithLabel}
-            title={monolithLabel}
-            className="shrink-0 w-16 h-16 rounded-xl flex items-center justify-center hover:bg-zinc-100/80 dark:hover:bg-zinc-800/60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950 dark:focus-visible:ring-zinc-50"
-          >
-            <Monolith level={monolith.level} clarity={monolith.clarity} size={64} decorative />
-          </button>
-        </div>
-
-        {/* Barra de Progresso Monocromática */}
-        <div className="w-full h-2 rounded-full bg-zinc-100 dark:bg-zinc-800 overflow-hidden border border-zinc-200/50 dark:border-zinc-800">
-          <div
-            className="h-full bg-zinc-950 dark:bg-zinc-50 transition-all duration-300 rounded-full"
-            style={{ width: `${progressPercent}%` }}
-          />
-        </div>
-      </div>
-
-      {/* Lista de Hábitos */}
-      <div className="space-y-3">
-        <div className="flex items-center justify-between px-1">
-          <h3 className="text-xs font-mono uppercase tracking-wider text-zinc-600 dark:text-zinc-400">
-            Hábitos do Dia ({scheduledHabits.length})
-          </h3>
-          <button
-            onClick={onOpenCreateModal}
-            className="flex items-center gap-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-zinc-50 transition-colors"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Novo Hábito</span>
-          </button>
-        </div>
-
-        {/* Empty States */}
-        {activeHabits.length === 0 ? (
-          <div className="p-8 sm:p-10 rounded-2xl border border-dashed border-zinc-300 dark:border-zinc-800 text-center space-y-4 bg-zinc-50/50 dark:bg-zinc-900/20">
-            <div className="w-12 h-12 rounded-2xl mx-auto flex items-center justify-center bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700">
-              <Sparkles className="w-6 h-6 text-zinc-600 dark:text-zinc-300" />
-            </div>
-            <div>
-              <h4 className="text-sm font-semibold">Nenhum hábito cadastrado</h4>
-              <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-1 max-w-sm mx-auto">
-                Comece do zero ou carregue hábitos minimalistas pré-configurados para testar o fluxo.
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-              <button
-                onClick={seedStarterHabits}
-                className="px-4 py-2 rounded-xl text-xs font-medium border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-700 transition-colors"
-              >
-                Carregar 4 Hábitos Exemplo
-              </button>
-              <button
-                onClick={onOpenCreateModal}
-                className="px-4 py-2 rounded-xl text-xs font-medium bg-zinc-950 text-zinc-50 dark:bg-zinc-50 dark:text-zinc-950 hover:bg-zinc-800 dark:hover:bg-zinc-200 transition-colors"
-              >
-                Criar Meu Primeiro Hábito
-              </button>
-            </div>
-          </div>
-        ) : scheduledHabits.length === 0 ? (
-          <div className="p-8 rounded-2xl border border-zinc-200 dark:border-zinc-800/80 text-center space-y-2 bg-white dark:bg-zinc-900/40">
-            <Calendar className="w-8 h-8 mx-auto text-zinc-400 opacity-60" />
-            <h4 className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
-              Nenhum hábito programado para este dia
-            </h4>
-            <p className="text-[11px] text-zinc-600 dark:text-zinc-400">
-              Aproveite seu descanso ou ajuste a frequência semanal dos seus hábitos na aba "Hábitos & Rotinas".
+  const progressCard = (
+    <div className="p-4 sm:p-5 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/60 shadow-xs space-y-3 lg:h-full lg:flex lg:flex-col lg:justify-between">
+      <div className="flex items-center justify-between gap-4">
+        <div className="min-w-0 flex-1 space-y-3">
+          <div>
+            <h2 className="text-xs font-mono uppercase tracking-wider text-zinc-600 dark:text-zinc-400">
+              Progresso Diário
+            </h2>
+            <p className="text-sm font-semibold tracking-tight mt-0.5">
+              {formatFriendlyDate(selectedDateKey)}
             </p>
           </div>
-        ) : (
-          <div className={grouped ? 'space-y-4' : itemsClass}>
-            {grouped
-              ? sections.map((section) => {
-                  const complete = isSectionComplete(section, completedIds);
-                  const override = overrides[section.period];
-                  const open = override && override.complete === complete ? override.open : !complete;
-                  const done = countSectionDone(section, doneIds);
-                  const isCurrent = section.period === currentPeriod;
-                  const panelId = `period-${section.period}`;
-                  return (
-                    <section
-                      key={section.period}
-                      aria-label={PERIOD_LABEL[section.period]}
-                      // A barra fica na margem da página, para os cartões manterem a largura total
-                      className={`relative before:absolute before:-left-2.5 before:inset-y-1 before:w-0.5 before:rounded-full before:transition-colors ${
-                        isCurrent ? 'before:bg-zinc-950 dark:before:bg-zinc-50' : 'before:bg-zinc-200 dark:before:bg-zinc-800'
+
+          {/* Número protagonista: largura reservada (5ch = "10/10") para não haver salto de layout */}
+          <div className="flex items-baseline gap-3 flex-wrap" aria-live="polite" aria-atomic="true">
+            <span className="sr-only">
+              {completedCount} de {dueHabits.length}{' '}
+              {pluralWord(dueHabits.length, 'hábito concluído', 'hábitos concluídos')}, {progressPercent}% do dia
+            </span>
+            <span
+              aria-hidden="true"
+              className="inline-block min-w-[5ch] text-5xl font-bold font-mono tabular-nums tracking-tighter leading-none"
+            >
+              {completedCount}/{dueHabits.length}
+            </span>
+            <span
+              aria-hidden="true"
+              className="text-xs font-mono tabular-nums text-zinc-600 dark:text-zinc-400"
+            >
+              <span className="inline-block min-w-[3ch] text-right">{progressPercent}%</span> do dia
+            </span>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('stats')}
+          aria-label={monolithLabel}
+          title={monolithLabel}
+          className="shrink-0 w-16 h-16 rounded-xl flex items-center justify-center hover:bg-zinc-100/80 dark:hover:bg-zinc-800/60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950 dark:focus-visible:ring-zinc-50"
+        >
+          <Monolith level={monolith.level} clarity={monolith.clarity} size={64} decorative />
+        </button>
+      </div>
+
+      {/* Barra de Progresso Monocromática */}
+      <div className="w-full h-2 rounded-full bg-zinc-100 dark:bg-zinc-800 overflow-hidden border border-zinc-200/50 dark:border-zinc-800">
+        <div
+          className="h-full bg-zinc-950 dark:bg-zinc-50 transition-all duration-300 rounded-full"
+          style={{ width: `${progressPercent}%` }}
+        />
+      </div>
+    </div>
+  );
+
+  const habitsSection = (
+    <div className="space-y-3">
+      <div className="flex items-center justify-between px-1 min-h-[20px]">
+        <h3 className="text-xs font-mono uppercase tracking-wider text-zinc-600 dark:text-zinc-400">
+          Hábitos do Dia ({scheduledHabits.length})
+        </h3>
+        <button
+          onClick={onOpenCreateModal}
+          className="flex items-center gap-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-zinc-50 transition-colors"
+        >
+          <Plus className="w-3.5 h-3.5" />
+          <span>Novo Hábito</span>
+        </button>
+      </div>
+
+      {/* Empty States */}
+      {activeHabits.length === 0 ? (
+        <div className="p-8 sm:p-10 rounded-2xl border border-dashed border-zinc-300 dark:border-zinc-800 text-center space-y-4 bg-zinc-50/50 dark:bg-zinc-900/20">
+          <div className="w-12 h-12 rounded-2xl mx-auto flex items-center justify-center bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700">
+            <Sparkles className="w-6 h-6 text-zinc-600 dark:text-zinc-300" />
+          </div>
+          <div>
+            <h4 className="text-sm font-semibold">Nenhum hábito cadastrado</h4>
+            <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-1 max-w-sm mx-auto">
+              Comece do zero ou carregue hábitos minimalistas pré-configurados para testar o fluxo.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+            <button
+              onClick={seedStarterHabits}
+              className="px-4 py-2 rounded-xl text-xs font-medium border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-700 transition-colors"
+            >
+              Carregar 4 Hábitos Exemplo
+            </button>
+            <button
+              onClick={onOpenCreateModal}
+              className="px-4 py-2 rounded-xl text-xs font-medium bg-zinc-950 text-zinc-50 dark:bg-zinc-50 dark:text-zinc-950 hover:bg-zinc-800 dark:hover:bg-zinc-200 transition-colors"
+            >
+              Criar Meu Primeiro Hábito
+            </button>
+          </div>
+        </div>
+      ) : scheduledHabits.length === 0 ? (
+        <div className="p-8 rounded-2xl border border-zinc-200 dark:border-zinc-800/80 text-center space-y-2 bg-white dark:bg-zinc-900/40">
+          <Calendar className="w-8 h-8 mx-auto text-zinc-400 opacity-60" />
+          <h4 className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
+            Nenhum hábito programado para este dia
+          </h4>
+          <p className="text-[11px] text-zinc-600 dark:text-zinc-400">
+            Aproveite seu descanso ou ajuste a frequência semanal dos seus hábitos na aba "Hábitos & Rotinas".
+          </p>
+        </div>
+      ) : (
+        <div className={grouped ? 'space-y-4' : itemsClass}>
+          {grouped
+            ? sections.map((section) => {
+                const complete = isSectionComplete(section, completedIds);
+                const override = overrides[section.period];
+                const open = override && override.complete === complete ? override.open : !complete;
+                const done = countSectionDone(section, doneIds);
+                const isCurrent = section.period === currentPeriod;
+                const panelId = `period-${section.period}`;
+                return (
+                  <section
+                    key={section.period}
+                    aria-label={PERIOD_LABEL[section.period]}
+                    // A barra fica na margem da página, para os cartões manterem a largura total
+                    className={`relative before:absolute before:-left-2.5 before:inset-y-1 before:w-0.5 before:rounded-full before:transition-colors ${
+                      isCurrent ? 'before:bg-zinc-950 dark:before:bg-zinc-50' : 'before:bg-zinc-200 dark:before:bg-zinc-800'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      aria-expanded={open}
+                      aria-controls={panelId}
+                      onClick={() =>
+                        setOverrides((prev) => ({ ...prev, [section.period]: { open: !open, complete } }))
+                      }
+                      className={`w-full min-h-[44px] px-1 flex items-center justify-between gap-3 text-xs font-mono uppercase tracking-wider transition-opacity ${
+                        isCurrent
+                          ? 'text-zinc-950 dark:text-zinc-50 font-semibold'
+                          : 'text-zinc-600 dark:text-zinc-400'
                       }`}
                     >
-                      <button
-                        type="button"
-                        aria-expanded={open}
-                        aria-controls={panelId}
-                        onClick={() =>
-                          setOverrides((prev) => ({ ...prev, [section.period]: { open: !open, complete } }))
-                        }
-                        className={`w-full min-h-[44px] px-1 flex items-center justify-between gap-3 text-xs font-mono uppercase tracking-wider transition-opacity ${
-                          isCurrent
-                            ? 'text-zinc-950 dark:text-zinc-50 font-semibold'
-                            : 'text-zinc-600 dark:text-zinc-400'
-                        }`}
-                      >
-                        <span>{PERIOD_LABEL[section.period]}</span>
-                        <span className="flex items-center gap-2 tabular-nums">
-                          {done}/{section.habits.length}
-                          <ChevronDown className={`w-4 h-4 transition-transform ${open ? 'rotate-180' : ''}`} />
-                        </span>
-                      </button>
-                      {open && (
-                        <div id={panelId} className={`${itemsClass} pb-1`}>
-                          {section.habits.map(renderHabit)}
-                        </div>
-                      )}
-                    </section>
-                  );
-                })
-              : orderedHabits.map(renderHabit)}
+                      <span>{PERIOD_LABEL[section.period]}</span>
+                      <span className="flex items-center gap-2 tabular-nums">
+                        {done}/{section.habits.length}
+                        <ChevronDown className={`w-4 h-4 transition-transform ${open ? 'rotate-180' : ''}`} />
+                      </span>
+                    </button>
+                    {open && (
+                      <div id={panelId} className={`${itemsClass} pb-1`}>
+                        {section.habits.map(renderHabit)}
+                      </div>
+                    )}
+                  </section>
+                );
+              })
+            : orderedHabits.map(renderHabit)}
+        </div>
+      )}
+    </div>
+  );
+
+  return (
+    <div className="space-y-6">
+      {isDesktop ? (
+        <>
+          {/* Faixa Superior Desktop: Fita Semanal + Progresso Diário lado a lado */}
+          <div className="grid grid-cols-12 gap-5 xl:gap-6 items-stretch">
+            <div className="col-span-7 xl:col-span-8 p-5 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/60 shadow-xs flex flex-col justify-between">
+              <WeeklyStrip />
+            </div>
+            <div className="col-span-5 xl:col-span-4">{progressCard}</div>
           </div>
-        )}
-      </div>
+
+          {/* Aviso de Replanejamento */}
+          {showReplanNotice && (
+            <InlineNotice
+              text={formatReplanNoticeText(replanPlan)}
+              actionLabel="Replanejar"
+              onAction={() => setIsReplanOpen(true)}
+              onDismiss={handleDismissReplan}
+              regionLabel="Replanejar o dia"
+              dismissLabel="Dispensar aviso de replanejamento"
+            />
+          )}
+
+          {/* Grade Desktop Multi-Colunas: lg (2 colunas) | xl+ (3 colunas: Hábitos | Tarefas | Agenda) */}
+          <div
+            data-testid="desktop-focus-grid"
+            className="grid grid-cols-12 gap-5 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)] xl:gap-6 items-start"
+          >
+            <div className="col-span-7 xl:col-span-1 min-w-0">{habitsSection}</div>
+
+            <div className="col-span-7 xl:col-span-1 min-w-0">
+              <PomoTasks compact inputId="focus-quick-task-input" />
+            </div>
+
+            <div className="col-span-5 col-start-8 row-start-1 row-span-2 xl:col-span-1 xl:col-start-auto xl:row-start-auto xl:row-span-1 min-w-0 space-y-3">
+              <div className="flex items-center justify-between px-1 min-h-[20px]">
+                <h3 className="text-xs font-mono uppercase tracking-wider text-zinc-600 dark:text-zinc-400">
+                  Agenda do Dia
+                </h3>
+                <span className="text-[11px] font-mono tabular-nums text-zinc-500 dark:text-zinc-400">
+                  {formatFriendlyDate(selectedDateKey)}
+                </span>
+              </div>
+              <DayTimeline
+                selectedDateKey={selectedDateKey}
+                now={now}
+                onOpenEditModal={onOpenEditModal}
+                hideUntimed
+              />
+            </div>
+          </div>
+        </>
+      ) : (
+        <>
+          {/* Fita Semanal */}
+          <WeeklyStrip />
+
+          {/* Aviso de Replanejamento */}
+          {showReplanNotice && (
+            <InlineNotice
+              text={formatReplanNoticeText(replanPlan)}
+              actionLabel="Replanejar"
+              onAction={() => setIsReplanOpen(true)}
+              onDismiss={handleDismissReplan}
+              regionLabel="Replanejar o dia"
+              dismissLabel="Dispensar aviso de replanejamento"
+            />
+          )}
+
+          {/* Alternância Lista | Dia */}
+          <div
+            role="tablist"
+            aria-label="Modo de visualização do Foco"
+            className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-zinc-100 dark:bg-zinc-800/80 border border-zinc-200 dark:border-zinc-800"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={focusView === 'list'}
+              onClick={() => updateSettings({ focusView: 'list' })}
+              className={`min-h-[44px] rounded-lg text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950 dark:focus-visible:ring-zinc-50 ${
+                focusView === 'list'
+                  ? 'bg-white dark:bg-zinc-900 text-zinc-950 dark:text-zinc-50 font-semibold shadow-xs'
+                  : 'font-medium text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-50'
+              }`}
+            >
+              Lista
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={focusView === 'day'}
+              onClick={() => updateSettings({ focusView: 'day' })}
+              className={`min-h-[44px] rounded-lg text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950 dark:focus-visible:ring-zinc-50 ${
+                focusView === 'day'
+                  ? 'bg-white dark:bg-zinc-900 text-zinc-950 dark:text-zinc-50 font-semibold shadow-xs'
+                  : 'font-medium text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-50'
+              }`}
+            >
+              Dia
+            </button>
+          </div>
+
+          {focusView === 'day' ? (
+            <DayTimeline
+              selectedDateKey={selectedDateKey}
+              now={now}
+              onOpenEditModal={onOpenEditModal}
+            />
+          ) : (
+            <>
+              {/* Cabeçalho da Data & Barra de Progresso */}
+              {progressCard}
+
+              {/* Lista de Hábitos */}
+              {habitsSection}
+            </>
+          )}
         </>
       )}
 

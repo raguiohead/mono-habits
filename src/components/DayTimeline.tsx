@@ -24,6 +24,8 @@ interface DayTimelineProps {
   selectedDateKey: string;
   now: Date;
   onOpenEditModal: (habit: Habit) => void;
+  /** Oculta a lista "Sem horário" quando hábitos e tarefas já aparecem em colunas próprias no desktop */
+  hideUntimed?: boolean;
 }
 
 const HOUR_HEIGHT_PX = 64;
@@ -47,7 +49,8 @@ function avoidStatusLabel(status: AvoidDayStatus | undefined, isToday: boolean):
 export const DayTimeline: React.FC<DayTimelineProps> = ({
   selectedDateKey,
   now,
-  onOpenEditModal
+  onOpenEditModal,
+  hideUntimed = false
 }) => {
   const { activeHabits, logs, slips, toggleHabitCompletion, markSlip, undoSlip } = useHabits();
   const { tasks, toggleTaskDone } = useTasks();
@@ -385,53 +388,55 @@ export const DayTimeline: React.FC<DayTimelineProps> = ({
           </p>
         )}
 
-        <div className="relative" style={{ height: `${gridHeightPx + 16}px` }}>
-          {/* Marcadores de hora (TimelineHour) */}
-          {hours.map((hour) => {
-            const topPx = (hour - startHour) * HOUR_HEIGHT_PX;
-            const label = `${String(hour).padStart(2, '0')}:00`;
-            const collidesWithNow = isHourLabelHiddenByNow(hour, nowMinutes, showNowLine);
-            return (
-              <div
-                key={hour}
-                style={{ top: `${topPx}px` }}
-                className="absolute inset-x-0 flex items-center gap-2 pointer-events-none"
-              >
-                <span
-                  aria-hidden={collidesWithNow || undefined}
-                  className={`w-10 shrink-0 text-right text-[10px] font-mono tabular-nums tracking-wider text-zinc-500 dark:text-zinc-400 -mt-0.5 transition-opacity ${
-                    collidesWithNow ? 'opacity-0' : ''
-                  }`}
+        <div className="lg:max-h-[640px] xl:max-h-[700px] lg:overflow-y-auto lg:pr-1">
+          <div className="relative" style={{ height: `${gridHeightPx + 16}px` }}>
+            {/* Marcadores de hora (TimelineHour) */}
+            {hours.map((hour) => {
+              const topPx = (hour - startHour) * HOUR_HEIGHT_PX;
+              const label = `${String(hour).padStart(2, '0')}:00`;
+              const collidesWithNow = isHourLabelHiddenByNow(hour, nowMinutes, showNowLine);
+              return (
+                <div
+                  key={hour}
+                  style={{ top: `${topPx}px` }}
+                  className="absolute inset-x-0 flex items-center gap-2 pointer-events-none"
                 >
-                  {label}
+                  <span
+                    aria-hidden={collidesWithNow || undefined}
+                    className={`w-10 shrink-0 text-right text-[10px] font-mono tabular-nums tracking-wider text-zinc-500 dark:text-zinc-400 -mt-0.5 transition-opacity ${
+                      collidesWithNow ? 'opacity-0' : ''
+                    }`}
+                  >
+                    {label}
+                  </span>
+                  <span className="flex-1 h-px bg-zinc-200 dark:bg-zinc-800" />
+                </div>
+              );
+            })}
+
+            {/* Linha do "agora" (somente no dia de hoje) */}
+            {showNowLine && (
+              <div
+                data-testid="timeline-now-line"
+                style={{ top: `${nowTopPx}px` }}
+                className="absolute inset-x-0 flex items-center gap-1.5 z-30 pointer-events-none -translate-y-1/2"
+              >
+                <span className="w-10 shrink-0 text-right text-[10px] font-mono font-semibold tabular-nums text-zinc-950 dark:text-zinc-50">
+                  {formatMinutesToHHMM(nowMinutes)}
                 </span>
-                <span className="flex-1 h-px bg-zinc-200 dark:bg-zinc-800" />
+                <span className="w-2 h-2 rounded-full bg-zinc-950 dark:bg-zinc-50 shrink-0 -ml-0.5" />
+                <span className="flex-1 h-0.5 bg-zinc-950 dark:bg-zinc-50" />
               </div>
-            );
-          })}
+            )}
 
-          {/* Linha do "agora" (somente no dia de hoje) */}
-          {showNowLine && (
-            <div
-              data-testid="timeline-now-line"
-              style={{ top: `${nowTopPx}px` }}
-              className="absolute inset-x-0 flex items-center gap-1.5 z-30 pointer-events-none -translate-y-1/2"
-            >
-              <span className="w-10 shrink-0 text-right text-[10px] font-mono font-semibold tabular-nums text-zinc-950 dark:text-zinc-50">
-                {formatMinutesToHHMM(nowMinutes)}
-              </span>
-              <span className="w-2 h-2 rounded-full bg-zinc-950 dark:bg-zinc-50 shrink-0 -ml-0.5" />
-              <span className="flex-1 h-0.5 bg-zinc-950 dark:bg-zinc-50" />
-            </div>
-          )}
-
-          {/* Blocos com horário (TimelineBlock) */}
-          {timeline.timed.map(renderTimedBlock)}
+            {/* Blocos com horário (TimelineBlock) */}
+            {timeline.timed.map(renderTimedBlock)}
+          </div>
         </div>
       </section>
 
       {/* Sem horário (agrupado por período) */}
-      {timeline.untimed.length > 0 && (
+      {!hideUntimed && timeline.untimed.length > 0 && (
         <section
           aria-label="Sem horário"
           data-testid="timeline-untimed"
