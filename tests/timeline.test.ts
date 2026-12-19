@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildTimeline } from '@/lib/timeline';
+import { buildTimeline, isHourLabelHiddenByNow } from '@/lib/timeline';
 import { type GoogleCalendarEvent } from '@/lib/googleCalendarApi';
 import { type Habit, type PomoTask } from '@/types/habit';
 
@@ -279,5 +279,86 @@ describe('buildTimeline', () => {
     expect(discreetRes.timed.find((i) => i.id === 'habit:h-normal')?.hidden).toBe(true);
     expect(discreetRes.timed.find((i) => i.id === 'task:t-secret')?.title).toBe('••••• (Tarefa)');
     expect(discreetRes.timed.find((i) => i.id === 'task:t-secret')?.hidden).toBe(true);
+  });
+
+  it('hábitos Evitar na visão Dia refletem estado limpo/escorregou e contagem consistente (B4b)', () => {
+    const today = new Date(2026, 11, 15, 12); // 2026-12-15
+    const avoidHabit = makeHabit({
+      id: 'h-avoid',
+      title: 'Sem açúcar',
+      kind: 'avoid',
+      period: 'any',
+      createdAt: new Date(2026, 11, 1).getTime()
+    });
+
+    const cleanRes = buildTimeline({
+      date: DATE_KEY,
+      events: [],
+      habits: [avoidHabit],
+      logs: {},
+      slips: {},
+      today,
+      tasks: [],
+      discreet: false
+    });
+    expect(cleanRes.untimed).toHaveLength(1);
+    expect(cleanRes.untimed[0].items[0]).toMatchObject({
+      id: 'habit:h-avoid',
+      done: true,
+      avoidStatus: 'in-progress'
+    });
+
+    const slippedRes = buildTimeline({
+      date: DATE_KEY,
+      events: [],
+      habits: [avoidHabit],
+      logs: {},
+      slips: { [DATE_KEY]: ['h-avoid'] },
+      today,
+      tasks: [],
+      discreet: false
+    });
+    expect(slippedRes.untimed[0].items[0]).toMatchObject({
+      id: 'habit:h-avoid',
+      done: false,
+      avoidStatus: 'slipped'
+    });
+
+    const futureRes = buildTimeline({
+      date: '2026-12-16',
+      events: [],
+      habits: [avoidHabit],
+      logs: {},
+      slips: {},
+      today,
+      tasks: [],
+      discreet: false
+    });
+    expect(futureRes.untimed[0].items[0]).toMatchObject({
+      id: 'habit:h-avoid',
+      done: false,
+      avoidStatus: 'future'
+    });
+  });
+
+  it('oculta o rótulo da hora cheia quando o horário atual está próximo (~±16 min) (B5)', () => {
+    // 18:05 colide com 18:00, mas não com 17:00 nem 19:00
+    const at1805 = 18 * 60 + 5;
+    expect(isHourLabelHiddenByNow(18, at1805, true)).toBe(true);
+    expect(isHourLabelHiddenByNow(17, at1805, true)).toBe(false);
+    expect(isHourLabelHiddenByNow(19, at1805, true)).toBe(false);
+
+    // 17:45 colide com 18:00 (-15 min), mas não com 17:00
+    const at1745 = 17 * 60 + 45;
+    expect(isHourLabelHiddenByNow(18, at1745, true)).toBe(true);
+    expect(isHourLabelHiddenByNow(17, at1745, true)).toBe(false);
+
+    // 18:30 não colide com nenhuma hora cheia
+    const at1830 = 18 * 60 + 30;
+    expect(isHourLabelHiddenByNow(18, at1830, true)).toBe(false);
+    expect(isHourLabelHiddenByNow(19, at1830, true)).toBe(false);
+
+    // Quando a linha do "agora" não está visível (outro dia), nunca oculta
+    expect(isHourLabelHiddenByNow(18, at1805, false)).toBe(false);
   });
 });

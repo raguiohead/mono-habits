@@ -20,6 +20,7 @@ import {
   type GraphBucket
 } from '@/lib/analytics';
 import { formatFriendlyDate, MONTHS_SHORT, parseDateKey } from '@/lib/dateUtils';
+import { pluralize } from '@/lib/pluralize';
 import { type HeatmapDay, type GraphRange } from '@/types/habit';
 import { buildWeeklySummary, weekRangeLabel } from '@/lib/weeklySummary';
 import { previousWeekKey, weekStart, weekStartKey } from '@/lib/weekly';
@@ -171,7 +172,12 @@ export const ConsistencyView: React.FC = () => {
     const stats = buildWrappedStats(yearDays, pomoSessions, bestStreak);
     const rate = calculateRetentionRate(yearDays, spanDays);
     // Fora de dezembro o rótulo diz quantos dias de dados de fato entraram
-    const periodLabel = today.getMonth() === 11 || spanDays >= 365 ? period.label : `Últimos ${spanDays} dias`;
+    const periodLabel =
+      today.getMonth() === 11 || spanDays >= 365
+        ? period.label
+        : spanDays === 1
+        ? 'Último dia'
+        : `Últimos ${spanDays} dias`;
     const labels = ['Ano', 'Números', 'Dia forte'];
     return labels.map((label, i) => ({
       label,
@@ -202,7 +208,7 @@ export const ConsistencyView: React.FC = () => {
   const renderCell = (day: HeatmapDay | null, key: string) => {
     if (!day) return <span key={key} className={isCalendar ? 'w-full aspect-square' : cellSize} />;
     const isSelected = selectedCell?.key === day.key;
-    const cellDescription = `${formatFriendlyDate(day.key)}: ${day.completedCount}/${day.scheduledCount} (${Math.round(day.ratio * 100)}%)${day.gracedCount ? ` · ${day.gracedCount} dia(s) de graça` : ''}`;
+    const cellDescription = `${formatFriendlyDate(day.key)}: ${day.completedCount}/${day.scheduledCount} (${Math.round(day.ratio * 100)}%)${day.gracedCount ? ` · ${pluralize(day.gracedCount, 'dia', 'dias')} de graça` : ''}`;
     return (
       <button
         type="button"
@@ -398,18 +404,18 @@ export const ConsistencyView: React.FC = () => {
         <div className="p-4 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/60 shadow-xs">
           <div className="flex items-center gap-2 text-zinc-600 dark:text-zinc-400">
             <Flame className="w-4 h-4" />
-            <span className="text-[11px] font-mono uppercase tracking-wider">Maior Streak</span>
+            <span className="text-[11px] font-mono uppercase tracking-wider">Maior Ofensiva</span>
           </div>
-          <p className="text-xl sm:text-2xl font-bold font-mono mt-2">{bestStreak} dias</p>
+          <p className="text-xl sm:text-2xl font-bold font-mono mt-2">{pluralize(bestStreak, 'dia', 'dias')}</p>
           <p className="text-[11px] text-zinc-600 dark:text-zinc-400 mt-0.5 font-mono">atual: {currentBestStreak}</p>
           {weeklySummary.count > 0 && (
             <p className="text-[11px] text-zinc-600 dark:text-zinc-400 mt-0.5 font-mono">
-              semanal: {weeklySummary.best} {weeklySummary.best === 1 ? 'semana' : 'semanas'}
+              semanal: {pluralize(weeklySummary.best, 'semana', 'semanas')}
             </p>
           )}
           {currentBestStreak === 0 && bestStreak > 0 && (
             <p className="text-[10px] text-zinc-600 dark:text-zinc-400 mt-1 leading-snug">
-              Sua melhor continua em {bestStreak} {bestStreak === 1 ? 'dia' : 'dias'}.
+              Sua melhor continua em {pluralize(bestStreak, 'dia', 'dias')}.
             </p>
           )}
         </div>

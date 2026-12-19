@@ -2,6 +2,7 @@ import React from 'react';
 import { Check, Trash2, Edit2, ArrowUp, ArrowDown } from 'lucide-react';
 import { type PomoTask } from '@/types/habit';
 import { type TaskProgress } from '@/lib/tasks';
+import { pluralize } from '@/lib/pluralize';
 
 interface TaskRowProps {
   task: PomoTask;
@@ -91,8 +92,8 @@ export const TaskRow: React.FC<TaskRowProps> = ({
         <div className="flex items-center gap-2">
           <div
             className="flex items-center gap-1"
-            aria-label={`Progresso: ${progress.done} de ${progress.target} pomos`}
-            title={`Progresso: ${progress.done} de ${progress.target} pomos`}
+            aria-label={`Progresso: ${progress.done} de ${pluralize(progress.target, 'pomo', 'pomos')}`}
+            title={`Progresso: ${progress.done} de ${pluralize(progress.target, 'pomo', 'pomos')}`}
           >
             {Array.from({ length: Math.min(progress.target, 8) }).map((_, i) => (
               <span

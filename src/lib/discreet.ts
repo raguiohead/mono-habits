@@ -35,3 +35,13 @@ export const isHabitHidden = (habit: Pick<Habit, 'hideTitle'>, discreet: boolean
 /** Único ponto que decide o que mostrar no lugar do título; use no lugar de habit.title */
 export const displayTitle = (habit: Pick<Habit, 'title' | 'hideTitle'>, discreet: boolean, hidden = HIDDEN_TITLE): string =>
   isHabitHidden(habit, discreet) ? hidden : habit.title;
+
+/** Rótulo acessível do botão de olho por hábito refletindo o estado efetivo (individual + modo discreto global) */
+export function hideTitleButtonLabel(habit: Pick<Habit, 'hideTitle'>, discreet: boolean): string {
+  if (discreet) {
+    return habit.hideTitle
+      ? 'Título oculto pelo Modo Discreto (desativar ocultação individual)'
+      : 'Título oculto pelo Modo Discreto (manter oculto individualmente)';
+  }
+  return habit.hideTitle ? 'Mostrar título do hábito' : 'Ocultar título do hábito';
+}

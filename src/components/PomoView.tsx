@@ -19,6 +19,7 @@ import {
   summarizeDay
 } from '@/lib/pomo';
 import { goalLabel, goalProgress } from '@/lib/pomoGoals';
+import { formatFractionUnit } from '@/lib/pluralize';
 import { useDiscreet } from '@/context/SettingsContext';
 import { type Habit, type PomoGoal, type PomoKind } from '@/types/habit';
 
@@ -183,7 +184,8 @@ export const PomoView: React.FC = () => {
               const prog = taskProgress(task, pomoSessions);
               return (
                 <p>
-                  Tarefa: {isDiscreet ? '••••• (Tarefa)' : task.title} · progresso {prog.done}/{prog.target} pomos
+                  Tarefa: {isDiscreet ? '••••• (Tarefa)' : task.title} · progresso{' '}
+                  {formatFractionUnit(prog.done, prog.target, 'pomo', 'pomos')}
                 </p>
               );
             })()}
@@ -294,7 +296,7 @@ export const PomoView: React.FC = () => {
                     const prog = taskProgress(t, pomoSessions);
                     return (
                       <option key={t.id} value={t.id}>
-                        {isDiscreet ? '••••• (Tarefa)' : t.title} — {prog.done}/{prog.target} pomos
+                        {isDiscreet ? '••••• (Tarefa)' : t.title} — {formatFractionUnit(prog.done, prog.target, 'pomo', 'pomos')}
                       </option>
                     );
                   })}

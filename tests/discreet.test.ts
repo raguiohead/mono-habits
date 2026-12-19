@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { displayTitle, isDiscreetNow, isHabitHidden } from '@/lib/discreet';
+import { displayTitle, hideTitleButtonLabel, isDiscreetNow, isHabitHidden } from '@/lib/discreet';
 import { DEFAULT_SETTINGS, sanitizeSettings } from '@/lib/settings';
 import { buildWeeklySummary } from '@/lib/weeklySummary';
 import type { Habit } from '@/types/habit';
@@ -46,6 +46,14 @@ describe('título oculto', () => {
     expect(displayTitle(h, false)).toBe('Terapia');
     expect(displayTitle(h, true)).not.toContain('Terapia');
     expect(displayTitle(h, true, 'Hábito oculto')).toBe('Hábito oculto');
+  });
+
+  it('rótulo do botão de olho reflete o estado efetivo quando o modo discreto global está ativo', () => {
+    expect(hideTitleButtonLabel({ hideTitle: false }, false)).toBe('Ocultar título do hábito');
+    expect(hideTitleButtonLabel({ hideTitle: true }, false)).toBe('Mostrar título do hábito');
+    expect(hideTitleButtonLabel({ hideTitle: false }, true)).not.toBe('Ocultar título do hábito');
+    expect(hideTitleButtonLabel({ hideTitle: false }, true)).toContain('Modo Discreto');
+    expect(hideTitleButtonLabel({ hideTitle: true }, true)).toContain('Modo Discreto');
   });
 });
 
