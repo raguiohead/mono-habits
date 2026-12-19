@@ -6,6 +6,7 @@ import { HabitCover } from './HabitCover';
 import { DAYS_SHORT } from '@/lib/dateUtils';
 import { type Habit } from '@/types/habit';
 import { useDiscreet } from '@/context/SettingsContext';
+import { hideTitleButtonLabel } from '@/lib/discreet';
 import { MILESTONES, getHabitMilestones } from '@/lib/milestones';
 import { categoryKey, getCategoryCounts } from '@/lib/categories';
 import { hasWeeklyTarget, targetForWeek, weekStartKey } from '@/lib/weekly';
@@ -45,7 +46,7 @@ export const ManageHabits: React.FC<ManageHabitsProps> = ({
   onConfirmDelete
 }) => {
   const { habits, toggleArchiveHabit, toggleHideTitle } = useHabits();
-  const { isHidden } = useDiscreet();
+  const { active: discreet, isHidden } = useDiscreet();
   const [filter, setFilter] = useState<'active' | 'archived'>('active');
 
   // Filtro de categoria (somente sessão; null = "Todas")
@@ -251,10 +252,10 @@ export const ManageHabits: React.FC<ManageHabitsProps> = ({
                   type="button"
                   onClick={() => toggleHideTitle(habit)}
                   className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
-                  aria-label={habit.hideTitle ? 'Mostrar nome do hábito' : 'Ocultar nome do hábito'}
-                  title={habit.hideTitle ? 'Mostrar nome do hábito' : 'Ocultar nome do hábito'}
+                  aria-label={hideTitleButtonLabel(habit, discreet)}
+                  title={hideTitleButtonLabel(habit, discreet)}
                 >
-                  {habit.hideTitle ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  {isHidden(habit) ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
 
                 <button

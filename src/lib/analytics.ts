@@ -78,9 +78,15 @@ export function calculateDailyProgress(habitsForDay: Habit[], completedIds: stri
   return Math.round((completedCount / habitsForDay.length) * 100);
 }
 
+/** O hábito já existia nesta data (a partir do dia da criação; sem data confiável vale sempre) */
+function existedOnDate(habit: Habit, dateKey: string): boolean {
+  return !habit.createdAt || habit.createdAt <= 0 || dateKey >= toDateKey(new Date(habit.createdAt));
+}
+
 /**
  * Gera a grade de dados do heatmap (padrão 91 dias / 13 semanas completas).
  * Dias de graça não contam como concluídos (a taxa os trata como não concluídos); só são sinalizados.
+ * Hábitos de dias fixos só entram a partir da data de criação (igual a hábitos a evitar).
  * Hábitos semanais: o dia com conclusão conta cheio e os demais dias nunca penalizam a célula;
  * para a taxa, cada semana encerrada é um sucesso ou uma falha (contado no domingo).
  * Hábitos a evitar: todo dia agendado (a partir da criação, até hoje) é sucesso, exceto os com escorregão.
@@ -103,9 +109,11 @@ export function generateHeatmapDays(
     const completedIds = logs[key] || [];
     const gracedIds = graces[key] || [];
 
-    // Hábitos de dias fixos agendados neste dia da semana (em semana sem modo semanal)
+    // Hábitos de dias fixos agendados neste dia da semana (a partir da criação, em semana sem modo semanal)
     const fixed = active.filter((h) =>
-      isAvoid(h) ? isAvoidScheduled(h, d) : !isWeeklyOn(h, d) && (h.frequency || []).includes(dow)
+      isAvoid(h)
+        ? isAvoidScheduled(h, d)
+        : !isWeeklyOn(h, d) && (h.frequency || []).includes(dow) && existedOnDate(h, key)
     );
     const weekly = active.filter((h) => isWeeklyOn(h, d));
     // Hábito a evitar: feito por padrão, a menos que tenha escorregão no dia

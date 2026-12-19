@@ -1,6 +1,6 @@
-import { type Habit, type HabitPeriod, type LogsMap, type PomoTask } from '@/types/habit';
+import { type Habit, type HabitPeriod, type LogsMap, type PomoTask, type SlipsMap } from '@/types/habit';
 import { getHabitsForDate } from './analytics';
-import { isAvoid } from './avoid';
+import { avoidDayStatus, isAvoid, type AvoidDayStatus } from './avoid';
 import { parseDateKey, toDateKey } from './dateUtils';
 import { isHabitHidden } from './discreet';
 import { type GoogleCalendarEvent } from './googleCalendarApi';
@@ -15,6 +15,13 @@ export const DEFAULT_TASK_TIMELINE_DURATION_MINUTES = 30;
 export const POMO_BLOCK_MINUTES = 25;
 export const MIN_EVENT_DURATION_MINUTES = 15;
 export const MAX_OVERLAP_COLUMNS = 3;
+export const NOW_LABEL_COLLISION_MINUTES = 16;
+
+/** Indica se o rótulo da hora cheia colidiria com o rótulo da hora atual na grade */
+export function isHourLabelHiddenByNow(hour: number, nowMinutes: number, showNowLine: boolean): boolean {
+  if (!showNowLine) return false;
+  return Math.abs(nowMinutes - hour * 60) <= NOW_LABEL_COLLISION_MINUTES;
+}
 
 export type TimelineItemKind = 'event' | 'habit' | 'task';
 
@@ -41,6 +48,7 @@ export interface TimelineTimedItem {
   /** Total de colunas no grupo sobreposto (1..3) */
   columns: number;
   icon?: string;
+  avoidStatus?: AvoidDayStatus;
   habit?: Habit;
   task?: PomoTask;
   event?: GoogleCalendarEvent;
@@ -53,6 +61,7 @@ export interface TimelineUntimedItem {
   hidden: boolean;
   done: boolean;
   icon?: string;
+  avoidStatus?: AvoidDayStatus;
   habit?: Habit;
   task?: PomoTask;
 }
@@ -73,6 +82,8 @@ export interface BuildTimelineInput {
   events: GoogleCalendarEvent[];
   habits: Habit[];
   logs: LogsMap;
+  slips?: SlipsMap;
+  today?: Date;
   tasks: PomoTask[];
   discreet: boolean;
 }
@@ -214,6 +225,8 @@ export function buildTimeline(input: BuildTimelineInput): TimelineResult {
   const dateObj = typeof input.date === 'string' ? parseDateKey(input.date) : input.date;
   const dateKey = typeof input.date === 'string' ? input.date : toDateKey(dateObj);
   const { events, habits, logs, tasks, discreet } = input;
+  const slips = input.slips ?? {};
+  const effectiveToday = input.today ?? new Date();
 
   const dayStartMs = new Date(
     dateObj.getFullYear(),
@@ -288,9 +301,20 @@ export function buildTimeline(input: BuildTimelineInput): TimelineResult {
 
   const untimedHabits: Habit[] = [];
 
+  const habitState = (habit: Habit): { done: boolean; avoidStatus?: AvoidDayStatus } => {
+    if (!isAvoid(habit)) {
+      return { done: completedIds.has(habit.id) };
+    }
+    const status = avoidDayStatus(habit, dateKey, effectiveToday, slips);
+    return {
+      done: status === 'clean' || status === 'in-progress',
+      avoidStatus: status
+    };
+  };
+
   for (const habit of scheduledHabits) {
     const hidden = isHabitHidden(habit, discreet);
-    const done = !isAvoid(habit) && completedIds.has(habit.id);
+    const { done, avoidStatus } = habitState(habit);
 
     if (isValidTime(habit.reminderTime)) {
       const startMinutes = parseTimeToMinutes(habit.reminderTime);
@@ -305,6 +329,7 @@ export function buildTimeline(input: BuildTimelineInput): TimelineResult {
         endMinutes,
         timeLabel: `${habit.reminderTime} · ${formatDurationLabel(HABIT_TIMELINE_DURATION_MINUTES)}`,
         icon: habit.icon,
+        ...(avoidStatus ? { avoidStatus } : {}),
         habit
       });
     } else {
@@ -358,7 +383,7 @@ export function buildTimeline(input: BuildTimelineInput): TimelineResult {
       section.period,
       section.habits.map((habit) => {
         const hidden = isHabitHidden(habit, discreet);
-        const done = !isAvoid(habit) && completedIds.has(habit.id);
+        const { done, avoidStatus } = habitState(habit);
         return {
           id: `habit:${habit.id}`,
           kind: 'habit',
@@ -366,6 +391,7 @@ export function buildTimeline(input: BuildTimelineInput): TimelineResult {
           hidden,
           done,
           icon: habit.icon,
+          ...(avoidStatus ? { avoidStatus } : {}),
           habit
         };
       })

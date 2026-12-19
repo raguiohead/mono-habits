@@ -12,6 +12,8 @@ import {
   getBucketSize,
   countPerfectDays
 } from '@/lib/analytics';
+import { monolithState } from '@/lib/monolith';
+import { buildWeeklySummary } from '@/lib/weeklySummary';
 import { type Habit, type LogsMap } from '@/types/habit';
 
 describe('analytics', () => {
@@ -22,7 +24,7 @@ describe('analytics', () => {
     icon: 'book',
     frequency: [0, 1, 2, 3, 4, 5, 6],
     archived: false,
-    createdAt: Date.now()
+    createdAt: new Date(2025, 0, 1).getTime()
   };
 
   it('calcula streak ativo quando concluído hoje', () => {
@@ -288,6 +290,88 @@ describe('analytics', () => {
       const logs: LogsMap = { '2025-06-15': ['a', 'b'], '2025-06-14': ['a'] };
       const days = generateHeatmapDays(habits, logs, today, 7);
       expect(countPerfectDays(days)).toBe(1);
+    });
+  });
+
+  describe('data de criação para hábitos Construir e quantidade', () => {
+    it('não conta dias anteriores à criação de hábito Construir na grade, taxa, dias perfeitos e Monólito', () => {
+      const today = new Date(2025, 5, 18, 12); // 2025-06-18 (quarta)
+      const oldAvoid: Habit = {
+        ...sampleHabit,
+        id: 'avoid-1',
+        kind: 'avoid',
+        createdAt: new Date(2025, 5, 10, 9).getTime() // 10/06
+      };
+      const newBuild: Habit = {
+        ...sampleHabit,
+        id: 'build-new',
+        kind: 'build',
+        createdAt: new Date(2025, 5, 18, 10).getTime() // criado hoje (18/06)
+      };
+
+      const days = generateHeatmapDays([oldAvoid, newBuild], { '2025-06-18': ['build-new'] }, today, 30);
+      const beforeAvoid = days.find((d) => d.key === '2025-06-09')!;
+      const beforeNewBuild = days.find((d) => d.key === '2025-06-17')!;
+      const onCreationDay = days.find((d) => d.key === '2025-06-18')!;
+
+      // Antes de ambos existirem: 0/0
+      expect(beforeAvoid).toMatchObject({ scheduledCount: 0, completedCount: 0, ratio: 0 });
+      // Antes de build-new existir: apenas oldAvoid (1/1)
+      expect(beforeNewBuild).toMatchObject({ scheduledCount: 1, completedCount: 1, ratio: 1 });
+      // No dia da criação: ambos entram (2/2)
+      expect(onCreationDay).toMatchObject({ scheduledCount: 2, completedCount: 2, ratio: 1 });
+
+      // Taxa de 30d e dias perfeitos não caem por causa do hábito novo
+      expect(calculateRetentionRate(days, 30)).toBe(100);
+      expect(countPerfectDays(days)).toBe(9); // 10/06 a 18/06
+
+      // Monólito permanece Nítido (clarity 3) mesmo quando o hábito novo ainda não foi marcado hoje
+      const monolithPendingToday = monolithState({ habits: [oldAvoid, newBuild], logs: {}, today });
+      expect(monolithPendingToday.weekRate).toBe(88); // 7/8 (6 dias 1/1 + hoje 1/2)
+      expect(monolithPendingToday.clarity).toBe(3);
+    });
+
+    it('hábito de quantidade recém-criado também só entra a partir da criação (grade, taxa e resumo semanal)', () => {
+      const today = new Date(2025, 5, 18, 12); // 2025-06-18 (quarta)
+      const oldBuild: Habit = {
+        ...sampleHabit,
+        id: 'old-build',
+        createdAt: new Date(2025, 5, 16, 8).getTime() // segunda 16/06
+      };
+      const newAmount: Habit = {
+        ...sampleHabit,
+        id: 'water',
+        kind: 'build',
+        amountGoal: { type: 'count', target: 8, unit: 'copos' },
+        createdAt: new Date(2025, 5, 18, 11).getTime() // quarta 18/06
+      };
+      const logs: LogsMap = {
+        '2025-06-16': ['old-build'],
+        '2025-06-17': ['old-build'],
+        '2025-06-18': ['old-build', 'water']
+      };
+
+      const days = generateHeatmapDays([oldBuild, newAmount], logs, today, 30);
+      expect(days.find((d) => d.key === '2025-06-15')).toMatchObject({ scheduledCount: 0, completedCount: 0 });
+      expect(days.find((d) => d.key === '2025-06-17')).toMatchObject({ scheduledCount: 1, completedCount: 1, ratio: 1 });
+      expect(days.find((d) => d.key === '2025-06-18')).toMatchObject({ scheduledCount: 2, completedCount: 2, ratio: 1 });
+      expect(calculateRetentionRate(days, 30)).toBe(100);
+      expect(countPerfectDays(days)).toBe(3);
+
+      // Resumo semanal da semana atual (seg 16 e ter 17 encerrados): water criado na quarta não entra
+      const summary = buildWeeklySummary([oldBuild, newAmount], logs, '2025-06-16', { today });
+      expect(summary.rate).toBe(100);
+    });
+
+    it('hábito legado sem createdAt confiável (0) continua contando normalmente', () => {
+      const today = new Date(2025, 5, 18, 12);
+      const legacy: Habit = { ...sampleHabit, id: 'legacy', createdAt: 0 };
+      const days = generateHeatmapDays([legacy], { '2025-06-18': ['legacy'] }, today, 3);
+      expect(days.map((d) => [d.scheduledCount, d.completedCount])).toEqual([
+        [1, 0],
+        [1, 0],
+        [1, 1]
+      ]);
     });
   });
 });

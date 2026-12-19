@@ -1,5 +1,6 @@
 import { type Habit, type PomoGoal, type PomoSession, type LogsMap } from '@/types/habit';
 import { parseDateKey, toDateKey } from './dateUtils';
+import { formatFractionUnit } from './pluralize';
 import { isWeeklyOn } from './weekly';
 
 export const MIN_GOAL_SESSIONS = 1;
@@ -81,9 +82,10 @@ export function isGoalMet(goal: PomoGoal, habitId: string, sessions: PomoSession
   return goalProgress(goal, habitId, sessions, dateKey).met;
 }
 
-/** Texto curto: "12/30 min" ou "1/2 focos" */
+/** Texto curto: "12/30 min", "0/1 foco" ou "1/2 focos" */
 export function goalLabel(progress: GoalProgress): string {
-  return `${progress.current}/${progress.target} ${progress.unit}`;
+  if (progress.unit === 'min') return `${progress.current}/${progress.target} min`;
+  return formatFractionUnit(progress.current, progress.target, 'foco', 'focos');
 }
 
 /**
