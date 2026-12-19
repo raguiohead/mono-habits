@@ -14,6 +14,7 @@ import {
   TIMELINE_END_HOUR,
   buildTimeline,
   formatMinutesToHHMM,
+  isHourLabelHiddenByNow,
   type TimelineTimedItem,
   type TimelineUntimedItem
 } from '@/lib/timeline';
@@ -389,13 +390,19 @@ export const DayTimeline: React.FC<DayTimelineProps> = ({
           {hours.map((hour) => {
             const topPx = (hour - startHour) * HOUR_HEIGHT_PX;
             const label = `${String(hour).padStart(2, '0')}:00`;
+            const collidesWithNow = isHourLabelHiddenByNow(hour, nowMinutes, showNowLine);
             return (
               <div
                 key={hour}
                 style={{ top: `${topPx}px` }}
                 className="absolute inset-x-0 flex items-center gap-2 pointer-events-none"
               >
-                <span className="w-10 shrink-0 text-right text-[10px] font-mono tabular-nums tracking-wider text-zinc-500 dark:text-zinc-400 -mt-0.5">
+                <span
+                  aria-hidden={collidesWithNow || undefined}
+                  className={`w-10 shrink-0 text-right text-[10px] font-mono tabular-nums tracking-wider text-zinc-500 dark:text-zinc-400 -mt-0.5 transition-opacity ${
+                    collidesWithNow ? 'opacity-0' : ''
+                  }`}
+                >
                   {label}
                 </span>
                 <span className="flex-1 h-px bg-zinc-200 dark:bg-zinc-800" />

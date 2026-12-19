@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildTimeline } from '@/lib/timeline';
+import { buildTimeline, isHourLabelHiddenByNow } from '@/lib/timeline';
 import { type GoogleCalendarEvent } from '@/lib/googleCalendarApi';
 import { type Habit, type PomoTask } from '@/types/habit';
 
@@ -339,5 +339,26 @@ describe('buildTimeline', () => {
       done: false,
       avoidStatus: 'future'
     });
+  });
+
+  it('oculta o rótulo da hora cheia quando o horário atual está próximo (~±16 min) (B5)', () => {
+    // 18:05 colide com 18:00, mas não com 17:00 nem 19:00
+    const at1805 = 18 * 60 + 5;
+    expect(isHourLabelHiddenByNow(18, at1805, true)).toBe(true);
+    expect(isHourLabelHiddenByNow(17, at1805, true)).toBe(false);
+    expect(isHourLabelHiddenByNow(19, at1805, true)).toBe(false);
+
+    // 17:45 colide com 18:00 (-15 min), mas não com 17:00
+    const at1745 = 17 * 60 + 45;
+    expect(isHourLabelHiddenByNow(18, at1745, true)).toBe(true);
+    expect(isHourLabelHiddenByNow(17, at1745, true)).toBe(false);
+
+    // 18:30 não colide com nenhuma hora cheia
+    const at1830 = 18 * 60 + 30;
+    expect(isHourLabelHiddenByNow(18, at1830, true)).toBe(false);
+    expect(isHourLabelHiddenByNow(19, at1830, true)).toBe(false);
+
+    // Quando a linha do "agora" não está visível (outro dia), nunca oculta
+    expect(isHourLabelHiddenByNow(18, at1805, false)).toBe(false);
   });
 });

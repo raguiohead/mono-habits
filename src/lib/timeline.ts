@@ -15,6 +15,13 @@ export const DEFAULT_TASK_TIMELINE_DURATION_MINUTES = 30;
 export const POMO_BLOCK_MINUTES = 25;
 export const MIN_EVENT_DURATION_MINUTES = 15;
 export const MAX_OVERLAP_COLUMNS = 3;
+export const NOW_LABEL_COLLISION_MINUTES = 16;
+
+/** Indica se o rótulo da hora cheia colidiria com o rótulo da hora atual na grade */
+export function isHourLabelHiddenByNow(hour: number, nowMinutes: number, showNowLine: boolean): boolean {
+  if (!showNowLine) return false;
+  return Math.abs(nowMinutes - hour * 60) <= NOW_LABEL_COLLISION_MINUTES;
+}
 
 export type TimelineItemKind = 'event' | 'habit' | 'task';
 
