@@ -1,5 +1,4 @@
-import { test, expect } from '@playwright/test';
-import { collectConsoleProblems, openWithExamples, progressText } from './helpers';
+import { test, expect, collectConsoleProblems, openWithExamples, progressText } from './helpers';
 
 test.describe('Linha do tempo do dia (visão Dia)', () => {
   test('alterna Lista | Dia, persiste escolha e conclui hábito na linha do tempo', async ({ page }) => {
