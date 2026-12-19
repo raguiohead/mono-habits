@@ -208,7 +208,7 @@ export const PrivacyPolicy: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-[#FAFAFA] dark:bg-[#09090B] text-[#09090B] dark:text-[#FAFAFA] font-sans">
-      <main className="max-w-2xl mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-6">
+      <main className="max-w-2xl lg:max-w-3xl mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-6">
         <a
           href="/"
           className="inline-flex items-center gap-2 min-h-[44px] text-xs font-medium text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-50"
