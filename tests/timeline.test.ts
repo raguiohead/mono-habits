@@ -280,4 +280,64 @@ describe('buildTimeline', () => {
     expect(discreetRes.timed.find((i) => i.id === 'task:t-secret')?.title).toBe('••••• (Tarefa)');
     expect(discreetRes.timed.find((i) => i.id === 'task:t-secret')?.hidden).toBe(true);
   });
+
+  it('hábitos Evitar na visão Dia refletem estado limpo/escorregou e contagem consistente (B4b)', () => {
+    const today = new Date(2026, 11, 15, 12); // 2026-12-15
+    const avoidHabit = makeHabit({
+      id: 'h-avoid',
+      title: 'Sem açúcar',
+      kind: 'avoid',
+      period: 'any',
+      createdAt: new Date(2026, 11, 1).getTime()
+    });
+
+    const cleanRes = buildTimeline({
+      date: DATE_KEY,
+      events: [],
+      habits: [avoidHabit],
+      logs: {},
+      slips: {},
+      today,
+      tasks: [],
+      discreet: false
+    });
+    expect(cleanRes.untimed).toHaveLength(1);
+    expect(cleanRes.untimed[0].items[0]).toMatchObject({
+      id: 'habit:h-avoid',
+      done: true,
+      avoidStatus: 'in-progress'
+    });
+
+    const slippedRes = buildTimeline({
+      date: DATE_KEY,
+      events: [],
+      habits: [avoidHabit],
+      logs: {},
+      slips: { [DATE_KEY]: ['h-avoid'] },
+      today,
+      tasks: [],
+      discreet: false
+    });
+    expect(slippedRes.untimed[0].items[0]).toMatchObject({
+      id: 'habit:h-avoid',
+      done: false,
+      avoidStatus: 'slipped'
+    });
+
+    const futureRes = buildTimeline({
+      date: '2026-12-16',
+      events: [],
+      habits: [avoidHabit],
+      logs: {},
+      slips: {},
+      today,
+      tasks: [],
+      discreet: false
+    });
+    expect(futureRes.untimed[0].items[0]).toMatchObject({
+      id: 'habit:h-avoid',
+      done: false,
+      avoidStatus: 'future'
+    });
+  });
 });

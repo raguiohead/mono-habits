@@ -11,6 +11,7 @@ import { useTasks } from '@/context/TasksContext';
 import { parseDateKey, formatFriendlyDate, toDateKey } from '@/lib/dateUtils';
 import {
   PERIOD_LABEL,
+  countSectionDone,
   getCurrentPeriod,
   groupHabitsByPeriod,
   isSectionComplete
@@ -448,7 +449,7 @@ export const DailyFocus: React.FC<DailyFocusProps> = ({
                   const complete = isSectionComplete(section, completedIds);
                   const override = overrides[section.period];
                   const open = override && override.complete === complete ? override.open : !complete;
-                  const done = section.habits.filter((h) => completedIds.includes(h.id)).length;
+                  const done = countSectionDone(section, doneIds);
                   const isCurrent = section.period === currentPeriod;
                   const panelId = `period-${section.period}`;
                   return (

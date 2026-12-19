@@ -1,10 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import {
+  countSectionDone,
   getCurrentPeriod,
   groupHabitsByPeriod,
   isSectionComplete,
   normalizePeriod
 } from '@/lib/periods';
+import { getEffectiveCompletedIds } from '@/lib/avoid';
 import { type Habit } from '@/types/habit';
 
 const habit = (id: string, period?: unknown): Habit => ({
@@ -67,5 +69,36 @@ describe('periods', () => {
     expect(isSectionComplete(section, ['a'])).toBe(false);
     expect(isSectionComplete(section, ['a', 'b', 'z'])).toBe(true);
     expect(isSectionComplete({ period: 'any', habits: [] }, [])).toBe(false);
+  });
+
+  it('contador do período conta hábitos Evitar limpos de forma consistente com o progresso diário (B4a)', () => {
+    const today = new Date(2025, 5, 18, 12);
+    const todayKey = '2025-06-18';
+    const buildHabit: Habit = { ...habit('b1', 'any'), kind: 'build', createdAt: new Date(2025, 5, 1).getTime() };
+    const avoidHabit: Habit = { ...habit('a1', 'any'), kind: 'avoid', createdAt: new Date(2025, 5, 1).getTime() };
+    const section = { period: 'any' as const, habits: [buildHabit, avoidHabit] };
+
+    // Evitar limpo + Construir pendente -> 1/2
+    const cleanDoneIds = getEffectiveCompletedIds([buildHabit, avoidHabit], todayKey, {}, {}, today);
+    expect(countSectionDone(section, cleanDoneIds)).toBe(1);
+
+    // Evitar limpo + Construir concluído -> 2/2
+    const allDoneIds = getEffectiveCompletedIds([buildHabit, avoidHabit], todayKey, { [todayKey]: ['b1'] }, {}, today);
+    expect(countSectionDone(section, allDoneIds)).toBe(2);
+
+    // Evitar com escorregão + Construir pendente -> 0/2
+    const slippedDoneIds = getEffectiveCompletedIds(
+      [buildHabit, avoidHabit],
+      todayKey,
+      {},
+      { [todayKey]: ['a1'] },
+      today
+    );
+    expect(countSectionDone(section, slippedDoneIds)).toBe(0);
+
+    // Seção só com Evitar limpo -> 1/1 no contador, mas sem recolher via isSectionComplete(logs)
+    const avoidOnlySection = { period: 'any' as const, habits: [avoidHabit] };
+    expect(countSectionDone(avoidOnlySection, cleanDoneIds)).toBe(1);
+    expect(isSectionComplete(avoidOnlySection, [])).toBe(false);
   });
 });
