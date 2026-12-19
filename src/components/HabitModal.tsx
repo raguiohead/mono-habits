@@ -77,6 +77,11 @@ export const HabitModal: React.FC<HabitModalProps> = ({
   const [coverTone, setCoverTone] = useState(DEFAULT_COVER_TONE);
   const [coverBusy, setCoverBusy] = useState(false);
   const [coverError, setCoverError] = useState('');
+  const [titleError, setTitleError] = useState('');
+  const [frequencyError, setFrequencyError] = useState('');
+  const [amountError, setAmountError] = useState('');
+  const titleInputRef = useRef<HTMLInputElement>(null);
+  const amountInputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const coverJob = useRef(0); // invalida processamentos pendentes ao reabrir/fechar
   const { habits, showToast } = useHabits();
@@ -105,6 +110,9 @@ export const HabitModal: React.FC<HabitModalProps> = ({
     coverJob.current += 1;
     setCoverBusy(false);
     setCoverError('');
+    setTitleError('');
+    setFrequencyError('');
+    setAmountError('');
     setReminderPermissionHelp(null);
     setCover(initialHabit?.cover);
     setCoverTone(
@@ -201,13 +209,29 @@ export const HabitModal: React.FC<HabitModalProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title.trim()) return;
-    if ((scheduleMode === 'days' || kind === 'avoid') && frequency.length === 0) return;
+    if (!title.trim()) {
+      setTitleError('Informe o nome do hábito.');
+      titleInputRef.current?.focus();
+      titleInputRef.current?.scrollIntoView({ block: 'nearest' });
+      return;
+    }
+    setTitleError('');
+
+    if ((scheduleMode === 'days' || kind === 'avoid') && frequency.length === 0) {
+      setFrequencyError('Selecione ao menos um dia da semana.');
+      return;
+    }
+    setFrequencyError('');
 
     let amountGoal: Habit['amountGoal'];
     if (kind === 'build' && !goalEnabled && amountMode !== 'binary') {
       const rawTarget = Number(amountMode === 'count' ? countTarget : minutesTarget);
-      if (!Number.isFinite(rawTarget) || rawTarget < MIN_AMOUNT_TARGET) return;
+      if (!Number.isFinite(rawTarget) || rawTarget < MIN_AMOUNT_TARGET || rawTarget > MAX_AMOUNT_TARGET) {
+        setAmountError(`Informe uma meta diária entre ${MIN_AMOUNT_TARGET} e ${MAX_AMOUNT_TARGET}.`);
+        amountInputRef.current?.focus();
+        return;
+      }
+      setAmountError('');
       const preservedStep =
         initialHabit?.amountGoal?.type === amountMode ? initialHabit.amountGoal.step : undefined;
       amountGoal = normalizeAmountGoal({
@@ -216,6 +240,8 @@ export const HabitModal: React.FC<HabitModalProps> = ({
         ...(amountMode === 'count' ? { unit: amountUnit } : {}),
         ...(preservedStep ? { step: preservedStep } : {})
       });
+    } else {
+      setAmountError('');
     }
 
     onSave({
@@ -245,6 +271,7 @@ export const HabitModal: React.FC<HabitModalProps> = ({
   };
 
   const toggleDay = (dayIndex: number) => {
+    setFrequencyError('');
     setFrequency((prev) =>
       prev.includes(dayIndex) ? prev.filter((d) => d !== dayIndex) : [...prev, dayIndex]
     );
@@ -375,7 +402,7 @@ export const HabitModal: React.FC<HabitModalProps> = ({
         </div>
 
         {/* Formulário */}
-        <form onSubmit={handleSubmit} className="space-y-4 text-xs">
+        <form onSubmit={handleSubmit} noValidate className="space-y-4 text-xs">
           {/* Tipo: construir ou evitar */}
           <div>
             <span id="habit-kind-label" className="block mb-1.5 font-medium text-zinc-700 dark:text-zinc-300">
@@ -415,16 +442,36 @@ export const HabitModal: React.FC<HabitModalProps> = ({
               Nome do Hábito *
             </label>
             <input
+              ref={titleInputRef}
               id="habit-title"
               type={discreet ? 'password' : 'text'}
               autoComplete="off"
               required
+              aria-invalid={titleError ? true : undefined}
+              aria-describedby={titleError ? 'habit-title-error' : undefined}
               maxLength={80}
               placeholder="Ex: Meditação matinal (15 min)"
               value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 focus:outline-none focus:ring-1 focus:ring-zinc-950 dark:focus:ring-zinc-50 text-xs"
+              onChange={(e) => {
+                setTitle(e.target.value);
+                if (titleError) setTitleError('');
+              }}
+              className={`w-full px-3.5 py-2.5 rounded-xl border bg-zinc-50 dark:bg-zinc-900 focus:outline-none focus:ring-1 focus:ring-zinc-950 dark:focus:ring-zinc-50 text-xs ${
+                titleError
+                  ? 'border-zinc-950 dark:border-zinc-50 ring-1 ring-zinc-950 dark:ring-zinc-50'
+                  : 'border-zinc-200 dark:border-zinc-800'
+              }`}
             />
+            {titleError && (
+              <p
+                id="habit-title-error"
+                role="alert"
+                className="mt-1.5 flex items-center gap-1.5 text-[11px] font-medium text-zinc-900 dark:text-zinc-100"
+              >
+                <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>{titleError}</span>
+              </p>
+            )}
           </div>
 
           {/* Categoria */}
@@ -740,7 +787,10 @@ export const HabitModal: React.FC<HabitModalProps> = ({
                   <label className="text-[11px] font-mono text-zinc-600 dark:text-zinc-400">Dias da semana</label>
                   <button
                     type="button"
-                    onClick={() => setFrequency([0, 1, 2, 3, 4, 5, 6])}
+                    onClick={() => {
+                      setFrequency([0, 1, 2, 3, 4, 5, 6]);
+                      setFrequencyError('');
+                    }}
                     className="text-[11px] font-mono underline opacity-75 hover:opacity-100"
                   >
                     Marcar todos
@@ -765,6 +815,12 @@ export const HabitModal: React.FC<HabitModalProps> = ({
                     );
                   })}
                 </div>
+                {frequencyError && (
+                  <p role="alert" className="mt-1.5 flex items-center gap-1.5 text-[11px] font-medium text-zinc-900 dark:text-zinc-100">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span>{frequencyError}</span>
+                  </p>
+                )}
               </div>
             ) : (
               <div className="p-3 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/40 space-y-2">
@@ -881,15 +937,20 @@ export const HabitModal: React.FC<HabitModalProps> = ({
                         Meta diária *
                       </label>
                       <input
+                        ref={amountInputRef}
                         id="habit-amount-target"
                         type="number"
                         inputMode="numeric"
                         min={MIN_AMOUNT_TARGET}
                         max={MAX_AMOUNT_TARGET}
                         required
+                        aria-invalid={amountError ? true : undefined}
                         placeholder={String(DEFAULT_COUNT_TARGET)}
                         value={countTarget}
-                        onChange={(e) => setCountTarget(e.target.value)}
+                        onChange={(e) => {
+                          setCountTarget(e.target.value);
+                          if (amountError) setAmountError('');
+                        }}
                         className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 focus:outline-none focus:ring-1 focus:ring-zinc-950 dark:focus:ring-zinc-50 text-xs font-mono tabular-nums"
                       />
                     </div>
@@ -915,18 +976,29 @@ export const HabitModal: React.FC<HabitModalProps> = ({
                       Meta diária (minutos) *
                     </label>
                     <input
+                      ref={amountInputRef}
                       id="habit-amount-target"
                       type="number"
                       inputMode="numeric"
                       min={MIN_AMOUNT_TARGET}
                       max={MAX_AMOUNT_TARGET}
                       required
+                      aria-invalid={amountError ? true : undefined}
                       placeholder={String(DEFAULT_MINUTES_TARGET)}
                       value={minutesTarget}
-                      onChange={(e) => setMinutesTarget(e.target.value)}
+                      onChange={(e) => {
+                        setMinutesTarget(e.target.value);
+                        if (amountError) setAmountError('');
+                      }}
                       className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 focus:outline-none focus:ring-1 focus:ring-zinc-950 dark:focus:ring-zinc-50 text-xs font-mono tabular-nums"
                     />
                   </div>
+                )}
+                {amountError && (
+                  <p role="alert" className="flex items-center gap-1.5 text-[11px] font-medium text-zinc-900 dark:text-zinc-100">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span>{amountError}</span>
+                  </p>
                 )}
                 <p className="text-[11px] text-zinc-600 dark:text-zinc-400 leading-relaxed">
                   O hábito conta como concluído quando o progresso do dia atinge a meta.

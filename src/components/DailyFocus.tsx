@@ -22,6 +22,7 @@ import { featuredIds, orderFeaturedFirst } from '@/lib/bento';
 import { useSettings } from '@/context/SettingsContext';
 import { getEffectiveCompletedIds, isAvoid } from '@/lib/avoid';
 import { monolithAriaLabel, monolithState } from '@/lib/monolith';
+import { pluralWord } from '@/lib/pluralize';
 import { addGrace } from '@/lib/graces';
 import {
   applyTaskMoves,
@@ -353,7 +354,8 @@ export const DailyFocus: React.FC<DailyFocusProps> = ({
             {/* Número protagonista: largura reservada (5ch = "10/10") para não haver salto de layout */}
             <div className="flex items-baseline gap-3 flex-wrap" aria-live="polite" aria-atomic="true">
               <span className="sr-only">
-                {completedCount} de {dueHabits.length} hábitos concluídos, {progressPercent}% do dia
+                {completedCount} de {dueHabits.length}{' '}
+                {pluralWord(dueHabits.length, 'hábito concluído', 'hábitos concluídos')}, {progressPercent}% do dia
               </span>
               <span
                 aria-hidden="true"
