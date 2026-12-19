@@ -6,6 +6,7 @@ import { useCalendar } from '@/context/CalendarContext';
 import { useDiscreet } from '@/context/SettingsContext';
 import { HabitIcon } from './HabitIcon';
 import { toDateKey } from '@/lib/dateUtils';
+import { HIDDEN_TITLE } from '@/lib/discreet';
 import { PERIOD_LABEL } from '@/lib/periods';
 import {
   TIMELINE_START_HOUR,
@@ -214,13 +215,21 @@ export const DayTimeline: React.FC<DayTimelineProps> = ({
             }`}
           >
             {item.kind === 'habit' && item.hidden ? (
-              <div className="flex items-center gap-1.5" aria-label="Hábito oculto">
+              <div className="flex items-center gap-1.5 min-w-0" aria-label="Hábito oculto">
                 <span
-                  className={`inline-flex items-center justify-center w-5 h-5 rounded-md border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 ${
+                  className={`inline-flex items-center justify-center w-5 h-5 rounded-md border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 shrink-0 ${
                     item.done ? 'text-zinc-400 dark:text-zinc-500' : 'text-zinc-700 dark:text-zinc-300'
                   }`}
                 >
                   <HabitIcon iconKey={item.icon || 'target'} className="w-3 h-3" />
+                </span>
+                <span
+                  aria-hidden="true"
+                  className={`font-mono tracking-widest text-[11px] opacity-60 truncate ${
+                    item.done ? 'line-through text-zinc-400 dark:text-zinc-500' : 'text-zinc-950 dark:text-zinc-50'
+                  }`}
+                >
+                  {HIDDEN_TITLE}
                 </span>
               </div>
             ) : (
@@ -458,7 +467,18 @@ export const DayTimeline: React.FC<DayTimelineProps> = ({
                         className={`min-w-0 flex-1 ${item.kind === 'habit' ? 'cursor-pointer' : ''}`}
                       >
                         {item.kind === 'habit' && item.hidden ? (
-                          <span className="sr-only">Hábito oculto</span>
+                          <p
+                            className={`text-sm font-medium tracking-tight truncate ${
+                              item.done
+                                ? 'line-through text-zinc-400 dark:text-zinc-500'
+                                : 'text-zinc-950 dark:text-zinc-50'
+                            }`}
+                          >
+                            <span className="font-mono tracking-widest text-xs opacity-60" aria-hidden="true">
+                              {HIDDEN_TITLE}
+                            </span>
+                            <span className="sr-only">Hábito oculto</span>
+                          </p>
                         ) : (
                           <p
                             className={`text-sm font-medium tracking-tight truncate ${
