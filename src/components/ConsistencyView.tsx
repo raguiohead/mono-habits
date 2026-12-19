@@ -192,7 +192,9 @@ export const ConsistencyView: React.FC = () => {
 
   // Calendário (linhas = semanas) para períodos curtos; estilo "GitHub" (colunas = semanas) para longos
   const isCalendar = range <= 30;
-  const cellSize = range === 365 ? 'w-2.5 h-2.5' : 'w-4 h-4';
+  const cellSize =
+    range === 365 ? 'w-2.5 h-2.5 lg:w-3 lg:h-3 xl:w-3.5 xl:h-3.5' : 'w-4 h-4 lg:w-5 lg:h-5';
+  const cellWidth = range === 365 ? 'w-2.5 lg:w-3 xl:w-3.5' : 'w-4 lg:w-5';
 
   // Períodos longos abrem rolados até os dias mais recentes
   useEffect(() => {
@@ -250,11 +252,13 @@ export const ConsistencyView: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      {/* Monólito: recompensa visual cumulativa + nitidez da última semana */}
-      <section
-        aria-label="Monólito"
-        className="p-4 sm:p-6 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/60 shadow-xs"
-      >
+      {/* Faixa Superior Desktop: Monólito + Resumo da Semana lado a lado */}
+      <div className="space-y-6 lg:space-y-0 lg:grid lg:grid-cols-12 lg:gap-6 lg:items-stretch">
+        {/* Monólito: recompensa visual cumulativa + nitidez da última semana */}
+        <section
+          aria-label="Monólito"
+          className="p-4 sm:p-6 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/60 shadow-xs lg:col-span-6 lg:flex lg:flex-col lg:justify-center"
+        >
         <div className="flex flex-col sm:flex-row items-center gap-5">
           <div className="shrink-0 flex items-center justify-center">
             <Monolith
@@ -312,7 +316,7 @@ export const ConsistencyView: React.FC = () => {
       {/* Resumo da semana: texto curto com regras determinísticas */}
       <section
         aria-label="Resumo da semana"
-        className="p-4 sm:p-5 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/60 shadow-xs space-y-3"
+        className="p-4 sm:p-5 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/60 shadow-xs space-y-3 lg:col-span-6 lg:p-6"
       >
         <div className="flex items-center justify-between gap-3">
           <div>
@@ -356,33 +360,43 @@ export const ConsistencyView: React.FC = () => {
           ))}
         </div>
       </section>
+      </div>
 
       {/* Seletor de Período */}
-      <div
-        className="flex items-center gap-1 p-1 rounded-xl bg-zinc-100 dark:bg-zinc-900/70 border border-zinc-200/80 dark:border-zinc-800 text-xs font-medium"
-        role="tablist"
-        aria-label="Período do gráfico"
-      >
-        {RANGES.map((r) => (
-          <button
-            key={r.value}
-            type="button"
-            role="tab"
-            aria-selected={range === r.value}
-            onClick={() => changeRange(r.value)}
-            className={`flex-1 py-2 px-2 rounded-lg transition-all text-center ${
-              range === r.value
-                ? 'bg-white dark:bg-zinc-800 text-zinc-950 dark:text-zinc-50 shadow-xs font-semibold'
-                : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
-            }`}
-          >
-            {r.label}
-          </button>
-        ))}
+      <div className="lg:flex lg:items-center lg:justify-between lg:gap-4">
+        <div className="hidden lg:block">
+          <h2 className="text-xs font-mono uppercase tracking-wider text-zinc-600 dark:text-zinc-400">
+            Análise do período
+          </h2>
+          <p className="text-sm font-semibold tracking-tight mt-0.5">{rangeInfo.long}</p>
+        </div>
+
+        <div
+          className="flex items-center gap-1 p-1 rounded-xl bg-zinc-100 dark:bg-zinc-900/70 border border-zinc-200/80 dark:border-zinc-800 text-xs font-medium lg:w-[380px] lg:shrink-0"
+          role="tablist"
+          aria-label="Período do gráfico"
+        >
+          {RANGES.map((r) => (
+            <button
+              key={r.value}
+              type="button"
+              role="tab"
+              aria-selected={range === r.value}
+              onClick={() => changeRange(r.value)}
+              className={`flex-1 py-2 px-2 rounded-lg transition-all text-center ${
+                range === r.value
+                  ? 'bg-white dark:bg-zinc-800 text-zinc-950 dark:text-zinc-50 shadow-xs font-semibold'
+                  : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
+              }`}
+            >
+              {r.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* Cards de Métricas Principais */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 lg:gap-4">
         <div className="p-4 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/60 shadow-xs">
           <div className="flex items-center gap-2 text-zinc-600 dark:text-zinc-400">
             <Target className="w-4 h-4" />
@@ -430,8 +444,14 @@ export const ConsistencyView: React.FC = () => {
         </div>
       </div>
 
+      {/* Gráficos: lado a lado no desktop (exceto 365d, onde a grade anual usa toda a largura) */}
+      <div className="space-y-6 lg:space-y-0 lg:grid lg:grid-cols-12 lg:gap-6 lg:items-start">
       {/* Gráfico de Barras */}
-      <div className="p-4 sm:p-6 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/60 shadow-xs space-y-4">
+      <div
+        className={`p-4 sm:p-6 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/60 shadow-xs space-y-4 ${
+          range === 365 ? 'lg:col-span-12' : 'lg:col-span-7'
+        }`}
+      >
         <div>
           <h3 className="text-sm font-semibold tracking-tight">Evolução · {rangeInfo.long}</h3>
           <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-0.5">
@@ -443,7 +463,11 @@ export const ConsistencyView: React.FC = () => {
           </p>
         </div>
 
-        <div className="flex items-end gap-1 h-32" role="img" aria-label={`Gráfico de ${rangeInfo.long}`}>
+        <div
+          className={`flex items-end gap-1 ${range === 365 ? 'h-32 lg:h-40' : 'h-32 lg:h-56'}`}
+          role="img"
+          aria-label={`Gráfico de ${rangeInfo.long}`}
+        >
           {buckets.map((b) => (
             <div
               key={b.key}
@@ -467,7 +491,11 @@ export const ConsistencyView: React.FC = () => {
       </div>
 
       {/* Mapa de Calor */}
-      <div className="p-4 sm:p-6 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/60 shadow-xs space-y-4">
+      <div
+        className={`p-4 sm:p-6 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/60 shadow-xs space-y-4 ${
+          range === 365 ? 'lg:col-span-12' : 'lg:col-span-5'
+        }`}
+      >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="text-sm font-semibold tracking-tight">Grade de Consistência</h3>
@@ -517,7 +545,7 @@ export const ConsistencyView: React.FC = () => {
             <div className="inline-flex flex-col gap-1.5 min-w-full">
               <div className={`flex ${range === 365 ? 'gap-1' : 'gap-1.5'} text-[9px] font-mono text-zinc-600 dark:text-zinc-400 h-3`}>
                 {monthLabels.map((label, i) => (
-                  <span key={i} className={`${cellSize.split(' ')[0]} overflow-visible whitespace-nowrap`}>
+                  <span key={i} className={`${cellWidth} overflow-visible whitespace-nowrap`}>
                     {label}
                   </span>
                 ))}
@@ -552,6 +580,7 @@ export const ConsistencyView: React.FC = () => {
             </button>
           )}
         </div>
+      </div>
       </div>
 
       {wrappedAvailable && (
