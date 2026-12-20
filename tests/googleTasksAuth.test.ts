@@ -143,9 +143,11 @@ describe('googleTasksAuth token flow', () => {
       expect(requestedPrompt).toBe('none');
     });
 
-    it('utiliza Google Identity Services com prompt vazio "" no modo interativo', async () => {
+    it('utiliza Google Identity Services com prompt vazio "" no modo interativo e envia hint quando informado', async () => {
       let requestedPrompt = 'unset';
+      let capturedConfig: any = null;
       const mockInitTokenClient = vi.fn().mockImplementation((config) => {
+        capturedConfig = config;
         return {
           requestAccessToken: ({ prompt }: { prompt: string }) => {
             requestedPrompt = prompt;
@@ -162,9 +164,10 @@ describe('googleTasksAuth token flow', () => {
         }
       };
 
-      const token = await getTasksToken({ interactive: true });
+      const token = await getTasksToken({ interactive: true, loginHint: 'user@example.com' });
       expect(token).toBe('web-interactive-token-321');
       expect(requestedPrompt).toBe('');
+      expect(capturedConfig?.hint).toBe('user@example.com');
     });
   });
 });
