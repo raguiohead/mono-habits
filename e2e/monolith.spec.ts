@@ -1,5 +1,4 @@
-import { test, expect } from '@playwright/test';
-import { collectConsoleProblems, openWithExamples } from './helpers';
+import { test, expect, collectConsoleProblems, openWithExamples } from './helpers';
 
 test.describe('Monólito (recompensa visual)', () => {
   test('exibe no Foco, atualiza a contagem e abre o cartão completo no Grafo', async ({ page }) => {

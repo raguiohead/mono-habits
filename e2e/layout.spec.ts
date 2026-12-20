@@ -1,5 +1,4 @@
-import { test, expect } from '@playwright/test';
-import { openWithExamples } from './helpers';
+import { test, expect, openWithExamples } from './helpers';
 
 // Largura CSS de um celular Android comum
 test.use({ viewport: { width: 360, height: 780 } });
