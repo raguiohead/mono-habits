@@ -1,5 +1,4 @@
-import { test, expect } from '@playwright/test';
-import { collectConsoleProblems, openWithExamples, progressText } from './helpers';
+import { test, expect, collectConsoleProblems, openWithExamples, progressText } from './helpers';
 
 test.describe('Foco diário', () => {
   test('carrega sem erros de console e mostra o estado vazio', async ({ page }) => {
