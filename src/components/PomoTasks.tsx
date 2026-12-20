@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState } from 'react';
 import {
   Plus,
   Minus,
@@ -6,12 +6,12 @@ import {
   Trash2,
   ChevronDown,
   ChevronUp,
-  RefreshCw
+  RefreshCw,
+  AlertCircle
 } from 'lucide-react';
 import { useTasks } from '@/context/TasksContext';
 import { useHabits } from '@/context/HabitsContext';
 import { useSettings, useDiscreet } from '@/context/SettingsContext';
-import { canSyncInBackground } from '@/lib/googleTasksAuth';
 import {
   formatTaskDue,
   isTaskOverdue,
@@ -48,23 +48,13 @@ export const PomoTasks: React.FC<PomoTasksProps> = ({
     toggleTaskDone,
     reorderTasks,
     isSyncingGoogle,
-    syncWithGoogle
+    needsGoogleReconnect,
+    syncWithGoogle,
+    reconnectGoogleTasks
   } = useTasks();
   const { pomoSessions } = useHabits();
   const { settings } = useSettings();
   const { active: isDiscreet } = useDiscreet();
-
-  // Ao abrir o componente (aba Pomo) ou trocar de lista, tenta sincronizar em background (sem UI).
-  // syncWithGoogle muda a cada sync (ele grava lastSyncAt nas configurações); por isso fica num ref:
-  // depender dele aqui fazia o efeito disparar outro sync ao fim de cada sync (loop infinito).
-  const syncRef = useRef(syncWithGoogle);
-  syncRef.current = syncWithGoogle;
-  const connectedListId = settings.googleTasks?.listId;
-  useEffect(() => {
-    if (connectedListId && canSyncInBackground()) {
-      void syncRef.current({ interactive: false });
-    }
-  }, [connectedListId]);
 
   // Expansão de concluídas
   const [showCompleted, setShowCompleted] = useState(false);
@@ -124,23 +114,34 @@ export const PomoTasks: React.FC<PomoTasksProps> = ({
 
   return (
     <div className={compact ? 'space-y-3' : 'space-y-4'}>
-      <div className="flex items-center justify-between px-1 min-h-[20px]">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-1 min-h-[20px]">
         <h3 className="text-xs font-mono uppercase tracking-wider text-zinc-600 dark:text-zinc-400">
           Tarefas ({activeTasks.length})
         </h3>
 
-        {settings.googleTasks && (
-          <button
-            type="button"
-            onClick={() => syncWithGoogle({ interactive: false })}
-            disabled={isSyncingGoogle}
-            className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-mono text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-50 border border-zinc-200 dark:border-zinc-800 bg-white/50 dark:bg-zinc-900/50 transition-colors"
-            title={`Sincronizar com lista ${settings.googleTasks.listTitle}`}
-          >
-            <RefreshCw className={`w-3 h-3 ${isSyncingGoogle ? 'animate-spin text-zinc-950 dark:text-zinc-50' : ''}`} />
-            <span>{isSyncingGoogle ? 'Sincronizando...' : 'Google Tasks'}</span>
-          </button>
-        )}
+        {settings.googleTasks &&
+          (needsGoogleReconnect && !isSyncingGoogle ? (
+            <button
+              type="button"
+              onClick={() => void reconnectGoogleTasks()}
+              className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-mono text-amber-700 dark:text-amber-300 border border-amber-300/80 dark:border-amber-700/70 bg-amber-50/80 dark:bg-amber-950/30 hover:bg-amber-100/80 dark:hover:bg-amber-900/40 transition-colors"
+              title={`Lista ${settings.googleTasks.listTitle} conectada. Toque para reconectar e sincronizar.`}
+            >
+              <AlertCircle className="w-3 h-3 shrink-0" />
+              <span>Sincronização pausada · Reconectar</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => syncWithGoogle({ interactive: false })}
+              disabled={isSyncingGoogle}
+              className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-mono text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-50 border border-zinc-200 dark:border-zinc-800 bg-white/50 dark:bg-zinc-900/50 transition-colors"
+              title={`Sincronizar com lista ${settings.googleTasks.listTitle}`}
+            >
+              <RefreshCw className={`w-3 h-3 ${isSyncingGoogle ? 'animate-spin text-zinc-950 dark:text-zinc-50' : ''}`} />
+              <span>{isSyncingGoogle ? 'Sincronizando...' : 'Google Tasks'}</span>
+            </button>
+          ))}
       </div>
 
       {/* Campo de Captura Rápida */}

@@ -1050,4 +1050,258 @@ describe('applySyncResult (prevenção de condição de corrida)', () => {
       }
     });
   });
+
+  describe('operações de reabertura, limpeza de campos e tarefa sem data', () => {
+    const LIST_ID = 'test-list-reopen';
+
+    it('reabre tarefa concluída no app quando Google é mais recente e está needsAction', () => {
+      const localTasks: PomoTask[] = [
+        {
+          id: 'task-reopen-1',
+          title: 'Revisar PR',
+          estimatedPomos: 2,
+          done: true,
+          doneAt: new Date('2026-11-01T10:00:00.000Z').getTime(),
+          createdAt: 1000,
+          updatedAt: new Date('2026-11-01T10:00:00.000Z').getTime(),
+          order: 0,
+          google: {
+            listId: LIST_ID,
+            taskId: 'gtask-reopen-1',
+            updated: '2026-11-01T10:00:00.000Z'
+          }
+        }
+      ];
+
+      const remoteItems: GoogleTaskItem[] = [
+        {
+          id: 'gtask-reopen-1',
+          title: 'Revisar PR',
+          status: 'needsAction',
+          updated: '2026-11-02T10:00:00.000Z'
+        }
+      ];
+
+      const plan = mergeTasks(localTasks, remoteItems, LIST_ID);
+      expect(plan.toUpsertLocal).toHaveLength(1);
+      expect(plan.toUpsertLocal[0].done).toBe(false);
+      expect(plan.toUpsertLocal[0].doneAt).toBeUndefined();
+    });
+
+    it('envia status needsAction e completed: null ao reabrir tarefa localmente', () => {
+      const localTasks: PomoTask[] = [
+        {
+          id: 'task-reopen-local',
+          title: 'Enviar relatório',
+          estimatedPomos: 1,
+          done: false,
+          createdAt: 1000,
+          updatedAt: new Date('2026-11-03T10:00:00.000Z').getTime(),
+          order: 0,
+          google: {
+            listId: LIST_ID,
+            taskId: 'gtask-reopen-local',
+            updated: '2026-11-01T10:00:00.000Z'
+          }
+        }
+      ];
+
+      const remoteItems: GoogleTaskItem[] = [
+        {
+          id: 'gtask-reopen-local',
+          title: 'Enviar relatório',
+          status: 'completed',
+          completed: '2026-11-01T10:00:00.000Z',
+          updated: '2026-11-01T10:00:00.000Z'
+        }
+      ];
+
+      const plan = mergeTasks(localTasks, remoteItems, LIST_ID);
+      expect(plan.toPushUpdateRemote).toHaveLength(1);
+      expect(plan.toPushUpdateRemote[0].payload.status).toBe('needsAction');
+      expect(plan.toPushUpdateRemote[0].payload.completed).toBeNull();
+    });
+
+    it('limpa notas e data localmente quando o Google remove esses campos em edição mais recente', () => {
+      const localTasks: PomoTask[] = [
+        {
+          id: 'task-clear-fields',
+          title: 'Planejar viagem',
+          notes: 'Nota antiga',
+          dueDate: '2026-12-20',
+          dueTime: '09:30',
+          estimatedPomos: 2,
+          done: false,
+          createdAt: 1000,
+          updatedAt: new Date('2026-11-01T10:00:00.000Z').getTime(),
+          order: 0,
+          google: {
+            listId: LIST_ID,
+            taskId: 'gtask-clear-fields',
+            updated: '2026-11-01T10:00:00.000Z'
+          }
+        }
+      ];
+
+      const remoteItems: GoogleTaskItem[] = [
+        {
+          id: 'gtask-clear-fields',
+          title: 'Planejar viagem',
+          status: 'needsAction',
+          updated: '2026-11-02T10:00:00.000Z'
+        }
+      ];
+
+      const plan = mergeTasks(localTasks, remoteItems, LIST_ID);
+      expect(plan.toUpsertLocal).toHaveLength(1);
+      const updated = plan.toUpsertLocal[0];
+      expect(updated.notes).toBeUndefined();
+      expect(updated.dueDate).toBeUndefined();
+      expect(updated.dueTime).toBeUndefined();
+    });
+
+    it('cria tarefa sem data no Google sem enviar o campo due', () => {
+      const localTasks: PomoTask[] = [
+        {
+          id: 'task-no-date',
+          title: 'Ler artigo',
+          estimatedPomos: 1,
+          done: false,
+          createdAt: 1000,
+          updatedAt: 1000,
+          order: 0
+        }
+      ];
+
+      const plan = mergeTasks(localTasks, [], LIST_ID);
+      expect(plan.toPushCreateRemote).toHaveLength(1);
+      expect(plan.toPushCreateRemote[0].payload.due).toBeUndefined();
+    });
+
+    it('executa create, update e delete simultâneos em um único executeTasksSync', async () => {
+      const originalFetch = globalThis.fetch;
+      const calls: { method: string; url: string }[] = [];
+
+      const localTasks: PomoTask[] = [
+        {
+          id: 'local-new',
+          title: 'Nova local',
+          estimatedPomos: 1,
+          done: false,
+          createdAt: 1000,
+          updatedAt: 2000,
+          order: 0
+        },
+        {
+          id: 'local-edit',
+          title: 'Editada local',
+          notes: 'Detalhe novo',
+          estimatedPomos: 2,
+          done: false,
+          createdAt: 1000,
+          updatedAt: new Date('2026-11-03T10:00:00.000Z').getTime(),
+          order: 1,
+          google: {
+            listId: LIST_ID,
+            taskId: 'gtask-edit',
+            updated: '2026-11-01T10:00:00.000Z'
+          }
+        },
+        {
+          id: 'local-del',
+          title: 'Excluir no Google',
+          estimatedPomos: 1,
+          done: false,
+          deleted: true,
+          createdAt: 1000,
+          updatedAt: new Date('2026-11-03T10:00:00.000Z').getTime(),
+          order: 2,
+          google: {
+            listId: LIST_ID,
+            taskId: 'gtask-del',
+            updated: '2026-11-01T10:00:00.000Z'
+          }
+        }
+      ];
+
+      globalThis.fetch = vi.fn().mockImplementation(async (url: string, opts?: RequestInit) => {
+        const method = opts?.method ?? 'GET';
+        calls.push({ method, url });
+        if (method === 'GET' && url.includes('/tasks?')) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              items: [
+                {
+                  id: 'gtask-edit',
+                  title: 'Antiga remota',
+                  status: 'needsAction',
+                  updated: '2026-11-01T10:00:00.000Z'
+                },
+                {
+                  id: 'gtask-del',
+                  title: 'Excluir no Google',
+                  status: 'needsAction',
+                  updated: '2026-11-01T10:00:00.000Z'
+                },
+                {
+                  id: 'gtask-remote-new',
+                  title: 'Criada no Google',
+                  status: 'needsAction',
+                  updated: '2026-11-02T10:00:00.000Z'
+                }
+              ]
+            })
+          };
+        }
+        if (method === 'POST') {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              id: 'gtask-created-1',
+              title: 'Nova local',
+              status: 'needsAction',
+              updated: '2026-11-03T11:00:00.000Z'
+            })
+          };
+        }
+        if (method === 'PATCH') {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              id: 'gtask-edit',
+              title: 'Editada local',
+              notes: 'Detalhe novo',
+              status: 'needsAction',
+              updated: '2026-11-03T11:00:00.000Z'
+            })
+          };
+        }
+        if (method === 'DELETE') {
+          return { ok: true, status: 204 };
+        }
+        return { ok: false, status: 404 };
+      });
+
+      try {
+        const res = await executeTasksSync({
+          listId: LIST_ID,
+          accessToken: 'tok',
+          localTasks
+        });
+        expect(calls.some((c) => c.method === 'POST')).toBe(true);
+        expect(calls.some((c) => c.method === 'PATCH' && c.url.includes('gtask-edit'))).toBe(true);
+        expect(calls.some((c) => c.method === 'DELETE' && c.url.includes('gtask-del'))).toBe(true);
+        expect(res.nextTasks.some((t) => t.title === 'Criada no Google')).toBe(true);
+        expect(res.nextTasks.find((t) => t.id === 'local-new')?.google?.taskId).toBe(
+          'gtask-created-1'
+        );
+      } finally {
+        globalThis.fetch = originalFetch;
+      }
+    });
+  });
 });
