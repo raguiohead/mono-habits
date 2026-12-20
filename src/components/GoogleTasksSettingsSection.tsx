@@ -14,11 +14,13 @@ import { ModalShell } from './ModalShell';
 
 export const GoogleTasksSettingsSection: React.FC = () => {
   const { settings } = useSettings();
-  const { showToast } = useHabits();
+  const { user, showToast } = useHabits();
   const {
     isSyncingGoogle,
     googleSyncError,
+    needsGoogleReconnect,
     syncWithGoogle,
+    reconnectGoogleTasks,
     connectGoogleTasks,
     disconnectGoogleTasks
   } = useTasks();
@@ -34,7 +36,10 @@ export const GoogleTasksSettingsSection: React.FC = () => {
     setConnectError(null);
     setLoadingLists(true);
     try {
-      const token = await getTasksToken({ interactive: true });
+      const token = await getTasksToken({
+        interactive: true,
+        loginHint: user?.email || undefined
+      });
       const lists = await listTaskLists(token);
       if (lists.length === 0) {
         const emptyMsg = 'Nenhuma lista de tarefas encontrada na sua conta Google.';
@@ -71,7 +76,7 @@ export const GoogleTasksSettingsSection: React.FC = () => {
   };
 
   const handleSyncNow = async () => {
-    const ok = await syncWithGoogle({ interactive: false });
+    const ok = await syncWithGoogle({ interactive: needsGoogleReconnect });
     if (ok) {
       showToast('Sincronização com o Google Tasks concluída!');
     }
@@ -79,10 +84,7 @@ export const GoogleTasksSettingsSection: React.FC = () => {
 
   const handleReconnect = async () => {
     setConnectError(null);
-    const ok = await syncWithGoogle({ interactive: true });
-    if (ok) {
-      showToast('Reconectado e sincronizado com o Google Tasks!');
-    }
+    await reconnectGoogleTasks();
   };
 
   const handleDisconnect = async () => {
@@ -136,6 +138,22 @@ export const GoogleTasksSettingsSection: React.FC = () => {
               </span>
             </div>
           </div>
+
+          {needsGoogleReconnect && !isSyncingGoogle && !googleSyncError && (
+            <button
+              type="button"
+              onClick={handleReconnect}
+              className="w-full p-3 rounded-xl border border-amber-300/80 dark:border-amber-700/70 bg-amber-50/70 dark:bg-amber-950/25 hover:bg-amber-100/70 dark:hover:bg-amber-900/35 text-xs text-amber-800 dark:text-amber-200 flex items-center justify-between gap-2.5 transition-colors text-left"
+            >
+              <span className="flex items-center gap-2 min-w-0">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span className="truncate">Sincronização pausada</span>
+              </span>
+              <span className="shrink-0 font-mono text-[11px] font-medium underline underline-offset-2">
+                Reconectar
+              </span>
+            </button>
+          )}
 
           {googleSyncError && (
             <div className="p-3 rounded-xl border border-red-200 dark:border-red-900/50 bg-red-50/50 dark:bg-red-950/20 text-xs text-red-600 dark:text-red-400 flex items-start gap-2.5 overflow-hidden">
