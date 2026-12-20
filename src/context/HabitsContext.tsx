@@ -5,7 +5,7 @@ import { type Habit, type LogsMap, type ProgressMap, type GracesMap, type SlipsM
 import { logUsage } from '@/lib/usageClient';
 import { useSettings } from '@/context/SettingsContext';
 import { GRACE_BLOCK_MESSAGE, addGrace, getGraceBlock, graceRemaining, isGraced, monthKeyOf, removeGrace } from '@/lib/graces';
-import { isDataReady, sortSessions } from '@/lib/pomo';
+import { isDataReady, mergeSessions, sortSessions } from '@/lib/pomo';
 import { sanitizeHabitCover, withSanitizedCover } from '@/lib/covers';
 import { normalizeReminderTime, withSanitizedReminderTime } from '@/lib/habitReminders';
 import { normalizePeriod } from '@/lib/periods';
@@ -63,6 +63,8 @@ import {
   NO_GOOGLE_ACCOUNTS_MESSAGE,
   nativeSignOut,
   deleteAllCloudData,
+  deletePomoSessionsCloud,
+  restorePomoSessionsCloud,
   wipeDeviceDataAndReload,
   collection,
   doc,
@@ -138,6 +140,7 @@ interface HabitsContextType {
   deleteHabit: (habitId: string) => Promise<void>;
   seedStarterHabits: () => Promise<void>;
   savePomoSession: (session: PomoSession) => Promise<void>;
+  clearPomoHistory: () => Promise<void>;
 
   // Notificações
   toastMessage: string | null;
@@ -177,6 +180,7 @@ export const HabitsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [pomoSessions, setPomoSessions] = useState<PomoSession[]>(() => sortSessions(loadLocalPomoSessions()));
   const pomoSessionsRef = useRef<PomoSession[]>(pomoSessions);
   pomoSessionsRef.current = pomoSessions;
+  const pendingPomoDeleteRef = useRef<Promise<void>>(Promise.resolve());
   const [initialLoaded, setInitialLoaded] = useState<boolean>(false);
   // Conta cuja sincronização inicial com a nuvem já foi aplicada
   const [syncedUid, setSyncedUid] = useState<string | null>(null);
@@ -359,6 +363,7 @@ export const HabitsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     };
     const applyRemotePomo = (remotePomo: PomoSession[]) => {
       const sorted = sortSessions(remotePomo);
+      pomoSessionsRef.current = sorted;
       setPomoSessions(sorted);
       saveLocalPomoSessions(sorted);
     };
@@ -1215,6 +1220,54 @@ export const HabitsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
   };
 
+  // Restaurar sessões removidas (ação Desfazer após limpar histórico)
+  const restorePomoSessions = async (removed: PomoSession[]) => {
+    if (removed.length === 0) return;
+    const merged = mergeSessions(pomoSessionsRef.current, removed);
+    pomoSessionsRef.current = merged;
+    setPomoSessions(merged);
+    saveLocalPomoSessions(merged);
+    showToast('Histórico restaurado.');
+
+    if (user && db && isFirebaseConfigured) {
+      try {
+        await pendingPomoDeleteRef.current;
+        await restorePomoSessionsCloud(user.uid, removed);
+      } catch (err) {
+        console.error('Falha ao restaurar sessões Pomo no Firestore:', err);
+        showToast('Não foi possível restaurar o histórico na nuvem.');
+      }
+    }
+  };
+
+  // Limpar todo o histórico do Pomo (local e nuvem, sem afetar o timer em andamento)
+  const clearPomoHistory = async () => {
+    const removed = [...pomoSessionsRef.current];
+    if (removed.length === 0) return;
+
+    pomoSessionsRef.current = [];
+    setPomoSessions([]);
+    saveLocalPomoSessions([]);
+
+    showToast('Histórico limpo.', {
+      label: 'Desfazer',
+      onClick: () => void restorePomoSessions(removed)
+    });
+
+    if (user && db && isFirebaseConfigured) {
+      const uid = user.uid;
+      const deleteTask = deletePomoSessionsCloud(
+        uid,
+        removed.map((s) => s.id)
+      ).catch((err) => {
+        console.error('Falha ao limpar sessões Pomo no Firestore:', err);
+        showToast('Histórico limpo neste aparelho, mas falhou ao sincronizar com a nuvem.');
+      });
+      pendingPomoDeleteRef.current = deleteTask;
+      await deleteTask;
+    }
+  };
+
   // Carregar Hábitos de Exemplo
   const seedStarterHabits = async () => {
     // 1. Gera hábitos locais
@@ -1309,6 +1362,7 @@ export const HabitsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         deleteHabit,
         seedStarterHabits,
         savePomoSession,
+        clearPomoHistory,
         toastMessage,
         toastAction,
         showToast,

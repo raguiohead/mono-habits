@@ -28,12 +28,20 @@ export const GOOGLE_TASKS_GENERIC_ERROR_MESSAGE =
 export const GOOGLE_TASKS_CONSENT_REQUIRED_MESSAGE =
   'Autorização necessária para sincronizar com o Google Tasks. Reconecte sua conta.';
 
+export const GOOGLE_TASKS_RATE_LIMIT_MESSAGE =
+  'Limite de requisições do Google Tasks atingido. Aguarde alguns instantes e tente de novo.';
+
+export const GOOGLE_TASKS_FORBIDDEN_MESSAGE =
+  'O Google recusou o acesso a esta lista de tarefas. Verifique as permissões da sua conta e reconecte.';
+
 export type GoogleTasksErrorKind =
   | 'canceled'
   | 'no_credentials'
   | 'consent_required'
   | 'api_disabled'
   | 'permission_denied'
+  | 'rate_limit'
+  | 'forbidden'
   | 'network'
   | 'session_expired'
   | 'generic';
@@ -44,6 +52,77 @@ function getErrorString(error: unknown): string {
   if (error instanceof Error) return `${error.name} ${error.message} ${(error as any).stack ?? ''}`;
   const e = error as Record<string, unknown>;
   return `${e.code ?? ''} ${e.message ?? ''} ${e.errorMessage ?? ''} ${e.error ?? ''} ${JSON.stringify(error)}`;
+}
+
+interface GoogleApiErrorInfo {
+  code?: number;
+  status?: string;
+  message?: string;
+  reasons: string[];
+}
+
+function extractGoogleErrorBody(error: unknown): GoogleApiErrorInfo {
+  const empty: GoogleApiErrorInfo = { reasons: [] };
+  if (!error) return empty;
+
+  const parseFromObject = (obj: unknown): GoogleApiErrorInfo | null => {
+    if (!obj || typeof obj !== 'object') return null;
+    const root = obj as Record<string, unknown>;
+    const errObj =
+      root.error && typeof root.error === 'object' ? (root.error as Record<string, unknown>) : root;
+
+    const hasGoogleShape =
+      typeof errObj.status === 'string' ||
+      Array.isArray(errObj.errors) ||
+      Array.isArray(errObj.details) ||
+      (typeof errObj.code === 'number' && typeof errObj.message === 'string');
+
+    if (!hasGoogleShape) return null;
+
+    const reasons: string[] = [];
+    if (Array.isArray(errObj.errors)) {
+      for (const item of errObj.errors) {
+        if (item && typeof item === 'object' && typeof (item as Record<string, unknown>).reason === 'string') {
+          reasons.push((item as Record<string, unknown>).reason as string);
+        }
+      }
+    }
+    if (Array.isArray(errObj.details)) {
+      for (const item of errObj.details) {
+        if (item && typeof item === 'object' && typeof (item as Record<string, unknown>).reason === 'string') {
+          reasons.push((item as Record<string, unknown>).reason as string);
+        }
+      }
+    }
+
+    return {
+      ...(typeof errObj.code === 'number' ? { code: errObj.code } : {}),
+      ...(typeof errObj.status === 'string' ? { status: errObj.status } : {}),
+      ...(typeof errObj.message === 'string' ? { message: errObj.message } : {}),
+      reasons
+    };
+  };
+
+  if (typeof error === 'object' && !(error instanceof Error)) {
+    const direct = parseFromObject(error);
+    if (direct) return direct;
+  }
+
+  const rawText =
+    typeof error === 'string' ? error : error instanceof Error ? error.message : getErrorString(error);
+  const start = rawText.indexOf('{');
+  const end = rawText.lastIndexOf('}');
+  if (start !== -1 && end > start) {
+    try {
+      const parsed = JSON.parse(rawText.slice(start, end + 1));
+      const info = parseFromObject(parsed);
+      if (info) return info;
+    } catch {
+      // Corpo não é JSON válido; cai para heurísticas de texto abaixo
+    }
+  }
+
+  return empty;
 }
 
 /**
@@ -84,27 +163,52 @@ export function classifyGoogleTasksError(error: unknown): GoogleTasksErrorKind {
   if (isConsentRequiredError(error)) return 'consent_required';
 
   const text = getErrorString(error);
+  const body = extractGoogleErrorBody(error);
+  const reasonsUpper = body.reasons.map((r) => r.toUpperCase());
+  const statusUpper = body.status?.toUpperCase();
+  const status = httpStatusOf(error) ?? (typeof body.code === 'number' ? body.code : null);
 
-  const status = httpStatusOf(error);
-
-  // 403 / API desativada
+  // API desativada no Google Cloud (verificar antes de PERMISSION_DENIED genérico)
   if (
-    status === 403 ||
-    /service_disabled/i.test(text) ||
-    /has not been used in project/i.test(text) ||
-    /is disabled/i.test(text) ||
-    /api desativada/i.test(text)
+    reasonsUpper.includes('SERVICE_DISABLED') ||
+    reasonsUpper.includes('ACCESSNOTCONFIGURED') ||
+    /service_disabled|has not been used in project|is disabled|api desativada/i.test(
+      `${body.message ?? ''} ${text}`
+    )
   ) {
     return 'api_disabled';
   }
 
-  // Permissão / escopo negado
+  // Escopo insuficiente ou permissão negada (antes de 403 genérico)
   if (
-    /access_denied|permission_denied|insufficient.*scope|permiss[aã]o negada|n[aã]o autorizado/i.test(
-      text
+    reasonsUpper.includes('ACCESS_TOKEN_SCOPE_INSUFFICIENT') ||
+    reasonsUpper.includes('INSUFFICIENTPERMISSIONS') ||
+    /insufficient authentication scopes|insufficient\s*scope|access_token_scope_insufficient|insufficientpermissions|access_denied|permission_denied|permiss[aã]o negada|n[aã]o autorizado/i.test(
+      `${body.message ?? ''} ${text}`
     )
   ) {
     return 'permission_denied';
+  }
+
+  // Limite de requisições / cota excedida (429 ou 403 com reason de rate limit/quota)
+  if (
+    status === 429 ||
+    statusUpper === 'RESOURCE_EXHAUSTED' ||
+    reasonsUpper.includes('RATELIMITEXCEEDED') ||
+    reasonsUpper.includes('USERRATELIMITEXCEEDED') ||
+    reasonsUpper.includes('QUOTAEXCEEDED') ||
+    reasonsUpper.includes('RATE_LIMIT_EXCEEDED') ||
+    reasonsUpper.includes('QUOTA_EXCEEDED') ||
+    /ratelimitexceeded|userratelimitexceeded|quotaexceeded|resource_exhausted/i.test(
+      `${body.message ?? ''} ${text}`
+    )
+  ) {
+    return 'rate_limit';
+  }
+
+  // Outro 403 (agenda sem permissão, acesso recusado pelo Google etc.)
+  if (status === 403) {
+    return 'forbidden';
   }
 
   // Sem rede / offline
@@ -142,6 +246,10 @@ export function formatGoogleTasksError(error: unknown): string | null {
       return GOOGLE_TASKS_API_DISABLED_MESSAGE;
     case 'permission_denied':
       return GOOGLE_TASKS_PERMISSION_DENIED_MESSAGE;
+    case 'rate_limit':
+      return GOOGLE_TASKS_RATE_LIMIT_MESSAGE;
+    case 'forbidden':
+      return GOOGLE_TASKS_FORBIDDEN_MESSAGE;
     case 'network':
       return GOOGLE_TASKS_NETWORK_ERROR_MESSAGE;
     case 'session_expired':
@@ -164,6 +272,12 @@ export const GOOGLE_CALENDAR_GENERIC_ERROR_MESSAGE =
 export const GOOGLE_CALENDAR_CONSENT_REQUIRED_MESSAGE =
   'Autorização necessária para ler o Google Agenda. Reconecte sua conta.';
 
+export const GOOGLE_CALENDAR_RATE_LIMIT_MESSAGE =
+  'Limite de requisições do Google Agenda atingido. Aguarde alguns instantes e tente de novo.';
+
+export const GOOGLE_CALENDAR_FORBIDDEN_MESSAGE =
+  'O Google recusou o acesso a esta agenda. Verifique se sua conta tem permissão para visualizá-la.';
+
 /**
  * Retorna mensagem em PT-BR para erros do Google Agenda sem JSON cru.
  * Retorna `null` caso o erro seja cancelamento pelo usuário (ação silenciosa).
@@ -181,6 +295,10 @@ export function formatGoogleCalendarError(error: unknown): string | null {
       return GOOGLE_CALENDAR_API_DISABLED_MESSAGE;
     case 'permission_denied':
       return GOOGLE_CALENDAR_PERMISSION_DENIED_MESSAGE;
+    case 'rate_limit':
+      return GOOGLE_CALENDAR_RATE_LIMIT_MESSAGE;
+    case 'forbidden':
+      return GOOGLE_CALENDAR_FORBIDDEN_MESSAGE;
     case 'network':
       return GOOGLE_TASKS_NETWORK_ERROR_MESSAGE;
     case 'session_expired':
@@ -208,6 +326,42 @@ interface TokenCache {
  * Conforme requisito de segurança, nunca são gravados no Firestore ou localStorage.
  */
 const inMemoryTokens = new Map<string, TokenCache>();
+
+type TokenChangeListener = () => void;
+const tokenChangeListeners = new Set<TokenChangeListener>();
+
+function notifyTokenChange(): void {
+  tokenChangeListeners.forEach((listener) => {
+    try {
+      listener();
+    } catch {
+      // evita que um assinante quebre a notificação dos demais
+    }
+  });
+}
+
+/**
+ * Assina mudanças no cache de tokens em memória (ex.: adquirido, limpo ou expirado por 401).
+ */
+export function subscribeGoogleTokenChanges(listener: TokenChangeListener): () => void {
+  tokenChangeListeners.add(listener);
+  return () => {
+    tokenChangeListeners.delete(listener);
+  };
+}
+
+/**
+ * Retorna o timestamp de expiração (epoch ms) do token em memória para os escopos, ou null.
+ */
+export function getGoogleTokenExpiresAt(scopes: string[]): number | null {
+  const key = getScopeKey(scopes);
+  if (!key) return null;
+  return inMemoryTokens.get(key)?.expiresAt ?? null;
+}
+
+export function getTasksTokenExpiresAt(): number | null {
+  return getGoogleTokenExpiresAt([TASKS_SCOPE]);
+}
 
 function normalizeScopes(scopes: string[]): string[] {
   const unique = Array.from(new Set(scopes.map((s) => s.trim()).filter(Boolean)));
@@ -248,12 +402,15 @@ export function canSyncGoogleInBackground(scopes: string[]): boolean {
  */
 export function clearGoogleToken(scopes?: string[]): void {
   if (!scopes) {
-    inMemoryTokens.clear();
+    if (inMemoryTokens.size > 0) {
+      inMemoryTokens.clear();
+      notifyTokenChange();
+    }
     return;
   }
   const key = getScopeKey(scopes);
-  if (key) {
-    inMemoryTokens.delete(key);
+  if (key && inMemoryTokens.delete(key)) {
+    notifyTokenChange();
   }
 }
 
@@ -311,7 +468,11 @@ function loadGsiScript(): Promise<void> {
 /**
  * Solicita token de acesso na Web via Google Identity Services Token Client.
  */
-async function getWebGoogleToken(scopes: string[], interactive = true): Promise<string> {
+async function getWebGoogleToken(
+  scopes: string[],
+  interactive = true,
+  loginHint?: string
+): Promise<string> {
   await loadGsiScript();
   const google = (window as any).google;
   if (!google?.accounts?.oauth2) {
@@ -319,12 +480,14 @@ async function getWebGoogleToken(scopes: string[], interactive = true): Promise<
   }
 
   const key = getScopeKey(scopes);
+  const cleanHint = loginHint?.trim() || undefined;
 
   return new Promise((resolve, reject) => {
     try {
       const client = google.accounts.oauth2.initTokenClient({
         client_id: GOOGLE_WEB_CLIENT_ID,
         scope: key,
+        ...(cleanHint ? { hint: cleanHint } : {}),
         callback: (resp: { access_token?: string; expires_in?: number; error?: string }) => {
           if (resp.error) {
             reject(new Error(`Erro OAuth Google: ${resp.error}`));
@@ -339,6 +502,7 @@ async function getWebGoogleToken(scopes: string[], interactive = true): Promise<
             token: resp.access_token,
             expiresAt: Date.now() + expiresInSeconds * 1000
           });
+          notifyTokenChange();
           resolve(resp.access_token);
         },
         error_callback: (err: unknown) => {
@@ -374,6 +538,7 @@ async function getNativeGoogleToken(scopes: string[], interactive = true): Promi
       token: accessToken,
       expiresAt: Date.now() + 3500 * 1000
     });
+    notifyTokenChange();
 
     return accessToken;
   } catch (error: any) {
@@ -394,6 +559,7 @@ async function getNativeGoogleToken(scopes: string[], interactive = true): Promi
 export async function getGoogleToken(opts: {
   scopes: string[];
   interactive?: boolean;
+  loginHint?: string;
 }): Promise<string> {
   const normalized = normalizeScopes(opts.scopes);
   if (normalized.length === 0) {
@@ -412,26 +578,34 @@ export async function getGoogleToken(opts: {
     return await getNativeGoogleToken(normalized, interactive);
   }
 
-  return await getWebGoogleToken(normalized, interactive);
+  return await getWebGoogleToken(normalized, interactive, opts.loginHint);
 }
 
 /**
  * Obtém o token de acesso com escopo do Google Tasks.
  * Se já houver token válido em memória, reutiliza sem chamar a rede.
  */
-export async function getTasksToken(opts?: { interactive?: boolean }): Promise<string> {
+export async function getTasksToken(opts?: {
+  interactive?: boolean;
+  loginHint?: string;
+}): Promise<string> {
   return await getGoogleToken({
     scopes: [TASKS_SCOPE],
-    interactive: opts?.interactive ?? true
+    interactive: opts?.interactive ?? true,
+    loginHint: opts?.loginHint
   });
 }
 
 /**
  * Obtém o token de acesso somente leitura do Google Agenda.
  */
-export async function getCalendarToken(opts?: { interactive?: boolean }): Promise<string> {
+export async function getCalendarToken(opts?: {
+  interactive?: boolean;
+  loginHint?: string;
+}): Promise<string> {
   return await getGoogleToken({
     scopes: [CALENDAR_READONLY_SCOPE],
-    interactive: opts?.interactive ?? true
+    interactive: opts?.interactive ?? true,
+    loginHint: opts?.loginHint
   });
 }

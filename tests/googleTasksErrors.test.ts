@@ -8,11 +8,18 @@ import {
   isConsentRequiredError,
   classifyGoogleTasksError,
   formatGoogleTasksError,
+  formatGoogleCalendarError,
   GOOGLE_TASKS_API_DISABLED_MESSAGE,
   GOOGLE_TASKS_PERMISSION_DENIED_MESSAGE,
+  GOOGLE_TASKS_RATE_LIMIT_MESSAGE,
+  GOOGLE_TASKS_FORBIDDEN_MESSAGE,
   GOOGLE_TASKS_NETWORK_ERROR_MESSAGE,
   GOOGLE_TASKS_GENERIC_ERROR_MESSAGE,
-  GOOGLE_TASKS_CONSENT_REQUIRED_MESSAGE
+  GOOGLE_TASKS_CONSENT_REQUIRED_MESSAGE,
+  GOOGLE_CALENDAR_API_DISABLED_MESSAGE,
+  GOOGLE_CALENDAR_PERMISSION_DENIED_MESSAGE,
+  GOOGLE_CALENDAR_RATE_LIMIT_MESSAGE,
+  GOOGLE_CALENDAR_FORBIDDEN_MESSAGE
 } from '@/lib/googleTasksAuth';
 
 describe('isConsentRequiredError', () => {
@@ -174,9 +181,129 @@ describe('classifyGoogleTasksError e formatGoogleTasksError', () => {
   });
 
   it('classifica por status numérico ou code estruturado do erro', () => {
-    expect(classifyGoogleTasksError({ status: 403 })).toBe('api_disabled');
+    expect(classifyGoogleTasksError({ status: 403 })).toBe('forbidden');
+    expect(formatGoogleTasksError({ status: 403 })).toBe(GOOGLE_TASKS_FORBIDDEN_MESSAGE);
     expect(classifyGoogleTasksError({ code: 401 })).toBe('session_expired');
     expect(classifyGoogleTasksError({ response: { status: 401 } })).toBe('session_expired');
+  });
+
+  it('classifica corpo real 403 SERVICE_DISABLED do Google Agenda como api_disabled', () => {
+    const calendarDisabled = new Error(
+      `Erro na API do Google Agenda (403): ${JSON.stringify({
+        error: {
+          code: 403,
+          message:
+            'Google Calendar API has not been used in project 423856759350 before or it is disabled. Enable it by visiting https://console.developers.google.com/apis/api/calendar-json.googleapis.com/overview?project=423856759350 then retry.',
+          status: 'PERMISSION_DENIED',
+          errors: [
+            {
+              message:
+                'Google Calendar API has not been used in project 423856759350 before or it is disabled.',
+              domain: 'usageLimits',
+              reason: 'accessNotConfigured',
+              extendedHelp: 'https://console.developers.google.com'
+            }
+          ],
+          details: [
+            {
+              '@type': 'type.googleapis.com/google.rpc.ErrorInfo',
+              reason: 'SERVICE_DISABLED',
+              domain: 'googleapis.com'
+            }
+          ]
+        }
+      })}`
+    );
+
+    expect(classifyGoogleTasksError(calendarDisabled)).toBe('api_disabled');
+    expect(formatGoogleCalendarError(calendarDisabled)).toBe(GOOGLE_CALENDAR_API_DISABLED_MESSAGE);
+  });
+
+  it('classifica 403 por escopo insuficiente (ACCESS_TOKEN_SCOPE_INSUFFICIENT / insufficientPermissions) como permission_denied', () => {
+    const scopeDetailsErr = new Error(
+      `Erro na API do Google Agenda (403): ${JSON.stringify({
+        error: {
+          code: 403,
+          message: 'Request had insufficient authentication scopes.',
+          status: 'PERMISSION_DENIED',
+          details: [
+            {
+              '@type': 'type.googleapis.com/google.rpc.ErrorInfo',
+              reason: 'ACCESS_TOKEN_SCOPE_INSUFFICIENT',
+              domain: 'googleapis.com'
+            }
+          ]
+        }
+      })}`
+    );
+
+    expect(classifyGoogleTasksError(scopeDetailsErr)).toBe('permission_denied');
+    expect(formatGoogleCalendarError(scopeDetailsErr)).toBe(
+      GOOGLE_CALENDAR_PERMISSION_DENIED_MESSAGE
+    );
+
+    const insufficientPermErr = new Error(
+      `Erro na API do Google Tasks (403): ${JSON.stringify({
+        error: {
+          code: 403,
+          message: 'Insufficient Permission',
+          errors: [
+            {
+              domain: 'global',
+              reason: 'insufficientPermissions',
+              message: 'Insufficient Permission'
+            }
+          ]
+        }
+      })}`
+    );
+
+    expect(classifyGoogleTasksError(insufficientPermErr)).toBe('permission_denied');
+    expect(formatGoogleTasksError(insufficientPermErr)).toBe(GOOGLE_TASKS_PERMISSION_DENIED_MESSAGE);
+  });
+
+  it('classifica 403/429 por rateLimitExceeded, userRateLimitExceeded e quotaExceeded como rate_limit', () => {
+    for (const reason of ['rateLimitExceeded', 'userRateLimitExceeded', 'quotaExceeded']) {
+      const err = new Error(
+        `Erro na API do Google Agenda (403): ${JSON.stringify({
+          error: {
+            code: 403,
+            message: 'Quota exceeded',
+            errors: [{ domain: 'usageLimits', reason, message: 'Quota exceeded' }]
+          }
+        })}`
+      );
+      expect(classifyGoogleTasksError(err)).toBe('rate_limit');
+      expect(formatGoogleCalendarError(err)).toBe(GOOGLE_CALENDAR_RATE_LIMIT_MESSAGE);
+      expect(formatGoogleTasksError(err)).toBe(GOOGLE_TASKS_RATE_LIMIT_MESSAGE);
+    }
+
+    const err429 = new Error(
+      `Erro na API do Google Tasks (429): ${JSON.stringify({
+        error: {
+          code: 429,
+          status: 'RESOURCE_EXHAUSTED',
+          message: 'Rate limit exceeded'
+        }
+      })}`
+    );
+    expect(classifyGoogleTasksError(err429)).toBe('rate_limit');
+  });
+
+  it('classifica outro 403 (sem api_disabled/escopo/cota) como forbidden com mensagem genérica orientada', () => {
+    const err = new Error(
+      `Erro na API do Google Agenda (403): ${JSON.stringify({
+        error: {
+          code: 403,
+          message: 'Forbidden',
+          errors: [{ domain: 'global', reason: 'forbidden', message: 'Forbidden' }]
+        }
+      })}`
+    );
+    expect(classifyGoogleTasksError(err)).toBe('forbidden');
+    expect(formatGoogleCalendarError(err)).toBe(GOOGLE_CALENDAR_FORBIDDEN_MESSAGE);
+    expect(formatGoogleTasksError(err)).toBe(GOOGLE_TASKS_FORBIDDEN_MESSAGE);
+    expect(formatGoogleCalendarError(err)).not.toMatch(/desativada/i);
   });
 
   it('retorna mensagem genérica para erros inesperados sem vazar JSON cru', () => {

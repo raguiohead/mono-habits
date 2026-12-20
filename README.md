@@ -23,7 +23,13 @@ O **MONO // HABITS** foi desenhado com um princípio radical: **eliminar o ruíd
 
 ---
 
-## 🆕 Novidades da versão 1.7.0
+## 🆕 Novidades da versão 1.8.0
+
+- **Google Tasks automático:** as tarefas sincronizam sozinhas nos dois sentidos (criar, editar, concluir e excluir) ao abrir o app, ao voltar para a aba, a cada minuto e logo depois de cada edição. Na web, quando o acesso ao Google expira (cerca de 1 hora), aparece "Sincronização pausada · Reconectar", com reconexão em um toque.
+- **Limpar histórico do Pomo:** botão com confirmação e "Desfazer", que remove as sessões do aparelho e da nuvem.
+- **Erros do Google mais claros:** o app diferencia API desativada, permissão negada e limite de uso, tanto no Google Tasks quanto no Google Agenda.
+
+## Versão 1.7.0
 
 - **Layout para computador:** na web, em telas a partir de 1024px, o app usa a tela inteira: barra lateral com navegação e botão "Novo hábito ou tarefa", Foco Diário em colunas (hábitos, tarefas e agenda do dia lado a lado) e Grafo, Pomo e Hábitos em painéis. No celular e no app Android nada muda.
 - **Grafo mais justo:** hábitos novos não derrubam mais a taxa dos dias anteriores à criação.

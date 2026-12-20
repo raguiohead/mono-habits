@@ -19,8 +19,17 @@ import {
   canSyncInBackground,
   getTasksToken,
   clearTasksToken,
-  formatGoogleTasksError
+  formatGoogleTasksError,
+  classifyGoogleTasksError,
+  subscribeGoogleTokenChanges,
+  getTasksTokenExpiresAt
 } from '@/lib/googleTasksAuth';
+import {
+  createSyncScheduler,
+  isRetryableSyncError,
+  type SyncScheduler,
+  type SyncRunOutcome
+} from '@/lib/tasksSyncScheduler';
 import {
   executeTasksSync,
   applySyncResult,
@@ -78,8 +87,12 @@ interface TasksContextType {
   isSyncingGoogle: boolean;
   /** Mensagem de erro ao sincronizar com Google Tasks (ou null) */
   googleSyncError: string | null;
+  /** Lista conectada, mas na web o token está ausente/expirado e exige clique para reconectar */
+  needsGoogleReconnect: boolean;
   /** Executa sincronização bidirecional com o Google Tasks */
   syncWithGoogle: (opts?: { interactive?: boolean }) => Promise<boolean>;
+  /** Reconecta interativamente (via gesto do usuário) e sincroniza imediatamente */
+  reconnectGoogleTasks: () => Promise<boolean>;
   /** Conecta uma lista do Google Tasks */
   connectGoogleTasks: (listId: string, listTitle: string) => Promise<void>;
   /** Desconecta do Google Tasks e remove a lista */
@@ -94,6 +107,8 @@ const TasksContext = createContext<TasksContextType | undefined>(undefined);
 
 export const TasksProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user, showToast } = useHabits();
+  const userRef = useRef(user);
+  userRef.current = user;
   const { settings, updateSettings } = useSettings();
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
@@ -108,26 +123,56 @@ export const TasksProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const pendingListConflictRef = useRef<ListConflict | null>(null);
   pendingListConflictRef.current = pendingListConflict;
   const [googleSyncError, setGoogleSyncError] = useState<string | null>(null);
-  const debounceTimerRef = useRef<number | null>(null);
+  const [tokenVersion, setTokenVersion] = useState(0);
+  const schedulerRef = useRef<SyncScheduler | null>(null);
+  const nextInteractiveRef = useRef(false);
 
   const initialSyncedRef = useRef(false);
 
-  // Sincronização com o Google Tasks
-  const syncWithGoogle = useCallback(
-    async (opts?: { interactive?: boolean }): Promise<boolean> => {
-      const config = settings.googleTasks;
-      if (!config?.listId) return false;
+  // Reavalia disponibilidade do token quando ele muda em memória (adquirido, limpo ou 401)
+  useEffect(() => subscribeGoogleTokenChanges(() => setTokenVersion((v) => v + 1)), []);
+
+  const connectedListId = settings.googleTasks?.listId;
+  const needsGoogleReconnect = useMemo(
+    () => Boolean(connectedListId) && !canSyncInBackground(),
+    // tokenVersion força reavaliação quando o token muda em memória ou expira
+    [connectedListId, tokenVersion]
+  );
+
+  // Na web, agenda atualização do estado assim que o token em memória entrar na margem de expiração
+  useEffect(() => {
+    if (!connectedListId) return;
+    const expiresAt = getTasksTokenExpiresAt();
+    if (!expiresAt) return;
+    const remainingMs = expiresAt - 60_000 - Date.now();
+    if (remainingMs <= 0) {
+      setTokenVersion((v) => v + 1);
+      return;
+    }
+    const timer = window.setTimeout(() => setTokenVersion((v) => v + 1), remainingMs + 50);
+    return () => window.clearTimeout(timer);
+  }, [connectedListId, tokenVersion]);
+
+  // Execução interna da sincronização com o Google Tasks
+  const runSyncInternal = useCallback(
+    async (interactive: boolean): Promise<SyncRunOutcome> => {
+      const config = settingsRef.current.googleTasks;
+      if (!config?.listId) return { ok: false };
 
       // Enquanto o usuário não decide qual lista vale, não sincroniza (evita misturar listas)
-      if (pendingListConflictRef.current) return false;
+      if (pendingListConflictRef.current) return { ok: false };
       // Evita dois syncs simultâneos concorrentes
-      if (isSyncingGoogleRef.current) return false;
+      if (isSyncingGoogleRef.current) return { ok: false };
       isSyncingGoogleRef.current = true;
       setIsSyncingGoogle(true);
       setGoogleSyncError(null);
 
       try {
-        const token = await getTasksToken({ interactive: opts?.interactive ?? false });
+        const activeUser = userRef.current;
+        const token = await getTasksToken({
+          interactive,
+          loginHint: activeUser?.email || undefined
+        });
         const syncStartedAt = Date.now();
         const { nextTasks, syncedAt } = await executeTasksSync({
           listId: config.listId,
@@ -146,53 +191,109 @@ export const TasksProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         saveLocalTasks(mergedTasks);
 
         // Grava no Firestore apenas as tarefas que sofreram mutação no sync
-        if (user && db && isFirebaseConfigured && changedTasks.length > 0) {
+        if (activeUser && db && isFirebaseConfigured && changedTasks.length > 0) {
           await Promise.all(
             changedTasks.map((t) => {
-              const taskRef = doc(db!, 'artifacts', appId, 'users', user.uid, 'tasks', t.id);
+              const taskRef = doc(db!, 'artifacts', appId, 'users', activeUser.uid, 'tasks', t.id);
               return setDoc(taskRef, toFirestoreTask(t));
             })
           );
         }
 
-        updateSettings({
-          googleTasks: {
-            ...config,
+        const latestConfig = settingsRef.current.googleTasks;
+        if (latestConfig?.listId === config.listId) {
+          const nextGoogleTasks = {
+            ...latestConfig,
             lastSyncAt: syncedAt
-          }
-        });
+          };
+          settingsRef.current = { ...settingsRef.current, googleTasks: nextGoogleTasks };
+          updateSettings({ googleTasks: nextGoogleTasks });
+        }
 
-        return true;
+        return { ok: true };
       } catch (err: any) {
         console.warn('[TasksContext] Erro ao sincronizar com Google Tasks:', err);
+        if (classifyGoogleTasksError(err) === 'canceled') {
+          return { ok: false, retryable: false };
+        }
         const msg = formatGoogleTasksError(err) || 'Falha na sincronização com o Google Tasks.';
         setGoogleSyncError(msg);
-        return false;
+        return { ok: false, retryable: isRetryableSyncError(err) };
       } finally {
         isSyncingGoogleRef.current = false;
         setIsSyncingGoogle(false);
       }
     },
-    [settings.googleTasks, user, updateSettings]
+    [updateSettings]
   );
 
-  const triggerDebouncedGoogleSync = useCallback(() => {
-    if (!settings.googleTasks?.listId || !canSyncInBackground()) return;
-    if (debounceTimerRef.current) {
-      window.clearTimeout(debounceTimerRef.current);
-    }
-    debounceTimerRef.current = window.setTimeout(() => {
-      void syncWithGoogle({ interactive: false });
-    }, 5000);
-  }, [settings.googleTasks?.listId, syncWithGoogle]);
+  // Inicializa o agendador de gatilhos automáticos
+  if (!schedulerRef.current) {
+    schedulerRef.current = createSyncScheduler({
+      runSync: () => {
+        const interactive = nextInteractiveRef.current;
+        nextInteractiveRef.current = false;
+        return runSyncInternal(interactive);
+      },
+      canRun: () =>
+        Boolean(settingsRef.current.googleTasks?.listId) &&
+        !pendingListConflictRef.current &&
+        canSyncInBackground(),
+      isVisible: () => typeof document === 'undefined' || document.visibilityState === 'visible'
+    });
+  }
 
-  useEffect(() => {
-    return () => {
-      if (debounceTimerRef.current) {
-        window.clearTimeout(debounceTimerRef.current);
-      }
-    };
+  // Sincronização manual ou disparada após reconexão (bypassa debounce, intervalo mínimo e backoff)
+  const syncWithGoogle = useCallback(
+    async (opts?: { interactive?: boolean }): Promise<boolean> => {
+      const scheduler = schedulerRef.current!;
+      nextInteractiveRef.current = opts?.interactive ?? false;
+      const outcome = await scheduler.triggerNow();
+      return outcome.ok;
+    },
+    []
+  );
+
+  const reconnectGoogleTasks = useCallback(async (): Promise<boolean> => {
+    const ok = await syncWithGoogle({ interactive: true });
+    if (ok) {
+      showToast('Reconectado e sincronizado com o Google Tasks!');
+    }
+    return ok;
+  }, [syncWithGoogle, showToast]);
+
+  const triggerDebouncedGoogleSync = useCallback(() => {
+    if (!settingsRef.current.googleTasks?.listId || !canSyncInBackground()) return;
+    schedulerRef.current?.triggerLocalChange();
   }, []);
+
+  // Gatilhos automáticos: abrir o app, voltar à aba/janela, voltar online e a cada ~60 s enquanto visível
+  useEffect(() => {
+    const scheduler = schedulerRef.current;
+    if (!scheduler) return;
+
+    if (!connectedListId || pendingListConflict || needsGoogleReconnect) {
+      scheduler.stop();
+      return;
+    }
+
+    scheduler.start();
+
+    const onVisibilityChange = () => scheduler.handleVisibilityChange();
+    const onFocus = () => scheduler.triggerForeground();
+    const onOnline = () => scheduler.triggerForeground({ resetBackoff: true });
+
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('focus', onFocus);
+    window.addEventListener('online', onOnline);
+
+    return () => {
+      scheduler.stop();
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('focus', onFocus);
+      window.removeEventListener('online', onOnline);
+    };
+  }, [connectedListId, pendingListConflict, needsGoogleReconnect]);
 
   const connectGoogleTasks = useCallback(
     async (listId: string, listTitle: string) => {
@@ -761,7 +862,9 @@ export const TasksProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       getAllTasksWithDeleted,
       isSyncingGoogle,
       googleSyncError,
+      needsGoogleReconnect,
       syncWithGoogle,
+      reconnectGoogleTasks,
       connectGoogleTasks,
       disconnectGoogleTasks,
       pendingListConflict,
@@ -783,7 +886,9 @@ export const TasksProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       getAllTasksWithDeleted,
       isSyncingGoogle,
       googleSyncError,
+      needsGoogleReconnect,
       syncWithGoogle,
+      reconnectGoogleTasks,
       connectGoogleTasks,
       disconnectGoogleTasks,
       pendingListConflict,
