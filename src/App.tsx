@@ -7,6 +7,7 @@ import { SettingsProvider } from '@/context/SettingsContext';
 import { LockProvider } from '@/context/LockContext';
 import { Header } from '@/components/Header';
 import { DesktopSidebar } from '@/components/DesktopSidebar';
+import { DESKTOP_MEDIA_QUERY, useMediaQuery } from '@/hooks/useMediaQuery';
 import { DailyFocus } from '@/components/DailyFocus';
 import { PrivacyPolicy, PRIVACY_UPDATED_AT } from '@/components/PrivacyPolicy';
 import { WelcomeModal } from '@/components/WelcomeModal';
@@ -92,6 +93,8 @@ const MainContent: React.FC = () => {
     setHabitToDelete(habit);
   };
 
+  const isDesktop = useMediaQuery(DESKTOP_MEDIA_QUERY);
+
   const executeDelete = async () => {
     if (habitToDelete) {
       await deleteHabit(habitToDelete.id);
@@ -101,11 +104,13 @@ const MainContent: React.FC = () => {
 
   return (
     <div className="min-h-screen transition-colors duration-200 font-sans selection:bg-zinc-500 selection:text-white bg-[#FAFAFA] dark:bg-[#09090B] text-[#09090B] dark:text-[#FAFAFA] lg:flex">
-      {/* Navegação Lateral Fixa (Desktop >= 1024px) */}
-      <DesktopSidebar
-        onOpenCreateModal={handleOpenCreateChoice}
-        onOpenSettings={() => setIsSettingsOpen(true)}
-      />
+      {/* Navegação Lateral Fixa (Desktop >= 1024px); fora do DOM no celular */}
+      {isDesktop && (
+        <DesktopSidebar
+          onOpenCreateModal={handleOpenCreateChoice}
+          onOpenSettings={() => setIsSettingsOpen(true)}
+        />
+      )}
 
       <div className="max-w-2xl mx-auto px-4 sm:px-6 py-6 sm:py-10 pt-[calc(1.5rem+env(safe-area-inset-top,0px))] sm:pt-[calc(2.5rem+env(safe-area-inset-top,0px))] pb-24 md:pb-12 space-y-6 lg:max-w-none lg:mx-0 lg:flex-1 lg:min-w-0 lg:px-6 xl:px-8 2xl:px-10 lg:py-8 lg:pb-10">
         {/* Cabeçalho (Mobile e Tablet < 1024px) */}
