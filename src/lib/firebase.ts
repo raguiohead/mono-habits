@@ -34,6 +34,8 @@ import {
   type DocumentReference,
   type Firestore
 } from 'firebase/firestore';
+import { type PomoSession } from '@/types/habit';
+import { chunkItems, sanitizeSessionForCloud } from './pomo';
 import { clearLocalUserData } from './storage';
 import { firebaseConfig } from './firebaseConfig';
 
@@ -115,10 +117,41 @@ export async function deleteAllCloudData(uid: string): Promise<void> {
   }
   refs.push(doc(activeDb, 'artifacts', appId, 'users', uid));
 
-  for (let i = 0; i < refs.length; i += BATCH_CHUNK_SIZE) {
+  for (const chunk of chunkItems(refs, BATCH_CHUNK_SIZE)) {
     const batch = writeBatch(activeDb);
-    for (const ref of refs.slice(i, i + BATCH_CHUNK_SIZE)) {
+    for (const ref of chunk) {
       batch.delete(ref);
+    }
+    await batch.commit();
+  }
+}
+
+/**
+ * Remove sessões específicas do Pomo no Firestore em lotes (writeBatch, <= 450 por lote).
+ */
+export async function deletePomoSessionsCloud(uid: string, sessionIds: string[]): Promise<void> {
+  if (!db || sessionIds.length === 0) return;
+  const activeDb = db;
+  for (const chunk of chunkItems(sessionIds, BATCH_CHUNK_SIZE)) {
+    const batch = writeBatch(activeDb);
+    for (const id of chunk) {
+      batch.delete(doc(activeDb, 'artifacts', appId, 'users', uid, 'pomoSessions', id));
+    }
+    await batch.commit();
+  }
+}
+
+/**
+ * Restaura sessões específicas do Pomo no Firestore em lotes (writeBatch, <= 450 por lote).
+ */
+export async function restorePomoSessionsCloud(uid: string, sessions: PomoSession[]): Promise<void> {
+  if (!db || sessions.length === 0) return;
+  const activeDb = db;
+  for (const chunk of chunkItems(sessions, BATCH_CHUNK_SIZE)) {
+    const batch = writeBatch(activeDb);
+    for (const session of chunk) {
+      const clean = sanitizeSessionForCloud(session);
+      batch.set(doc(activeDb, 'artifacts', appId, 'users', uid, 'pomoSessions', clean.id), clean);
     }
     await batch.commit();
   }

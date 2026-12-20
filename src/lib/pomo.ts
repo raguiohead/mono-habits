@@ -96,6 +96,49 @@ export function sortSessions(sessions: PomoSession[]): PomoSession[] {
 }
 
 /**
+ * Mescla sessões restauradas (ex.: Desfazer) com as sessões atuais, sem perder
+ * sessões novas salvas no intervalo (ex.: um Pomo que terminou após a limpeza).
+ */
+export function mergeSessions(current: PomoSession[], restored: PomoSession[]): PomoSession[] {
+  const byId = new Map<string, PomoSession>();
+  for (const s of restored) byId.set(s.id, s);
+  for (const s of current) byId.set(s.id, s);
+  return sortSessions(Array.from(byId.values()));
+}
+
+/** Divide uma lista em lotes de no máximo `size` itens (ex.: limite de writeBatch do Firestore). */
+export function chunkItems<T>(items: T[], size: number): T[][] {
+  if (size <= 0) return [];
+  const chunks: T[][] = [];
+  for (let i = 0; i < items.length; i += size) {
+    chunks.push(items.slice(i, i + size));
+  }
+  return chunks;
+}
+
+/**
+ * Remove campos com valor undefined para evitar erro ao gravar no Firestore.
+ */
+export function sanitizeSessionForCloud(session: PomoSession): PomoSession {
+  const clean: PomoSession = {
+    id: session.id,
+    kind: session.kind,
+    startedAt: session.startedAt,
+    endedAt: session.endedAt,
+    plannedSeconds: session.plannedSeconds,
+    actualSeconds: session.actualSeconds,
+    completed: session.completed
+  };
+  if (typeof session.habitId === 'string' && session.habitId.length > 0) {
+    clean.habitId = session.habitId;
+  }
+  if (typeof session.taskId === 'string' && session.taskId.length > 0) {
+    clean.taskId = session.taskId;
+  }
+  return clean;
+}
+
+/**
  * Indica se já é seguro gravar resultados automáticos (ex.: o fim de um foco que terminou com o app fechado).
  * Com conta conectada, espera a sincronização inicial da nuvem: antes dela, o que for gravado só no aparelho
  * é substituído pelos dados remotos e se perde.
