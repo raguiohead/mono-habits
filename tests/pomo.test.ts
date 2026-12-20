@@ -6,7 +6,10 @@ import {
   getNextKind,
   summarizeDay,
   clampMinutes,
-  sortSessions
+  sortSessions,
+  mergeSessions,
+  chunkItems,
+  sanitizeSessionForCloud
 } from '@/lib/pomo';
 import { toDateKey } from '@/lib/dateUtils';
 import { type PomoSession } from '@/types/habit';
@@ -67,6 +70,33 @@ describe('pomo', () => {
   it('ordena da mais recente para a mais antiga', () => {
     const r = sortSessions([make({ id: 'a', startedAt: 1 }), make({ id: 'b', startedAt: 2 })]);
     expect(r.map((s) => s.id)).toEqual(['b', 'a']);
+  });
+
+  it('mescla sessões restauradas preservando novas e evitando duplicatas', () => {
+    const older = make({ id: 'old', startedAt: 100 });
+    const mid = make({ id: 'mid', startedAt: 200 });
+    const newest = make({ id: 'new', startedAt: 300 });
+    const currentDup = make({ id: 'mid', startedAt: 200, actualSeconds: 999 });
+    const merged = mergeSessions([newest, currentDup], [older, mid]);
+    expect(merged.map((s) => s.id)).toEqual(['new', 'mid', 'old']);
+    expect(merged[1].actualSeconds).toBe(999);
+  });
+
+  it('divide listas em lotes de tamanho máximo (ex.: writeBatch do Firestore)', () => {
+    expect(chunkItems([], 450)).toEqual([]);
+    expect(chunkItems([1, 2, 3, 4, 5], 2)).toEqual([[1, 2], [3, 4], [5]]);
+    expect(chunkItems([1, 2, 3], 0)).toEqual([]);
+  });
+
+  it('remove campos undefined/vazios ao preparar sessão para o Firestore', () => {
+    const raw: PomoSession = make({ id: 's1', habitId: undefined, taskId: '' });
+    const clean = sanitizeSessionForCloud(raw);
+    expect('habitId' in clean).toBe(false);
+    expect('taskId' in clean).toBe(false);
+
+    const linked = sanitizeSessionForCloud(make({ id: 's2', habitId: 'h1', taskId: 't1' }));
+    expect(linked.habitId).toBe('h1');
+    expect(linked.taskId).toBe('t1');
   });
 });
 
