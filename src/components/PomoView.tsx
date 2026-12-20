@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Play, Pause, Square, Minus, Plus, Check, X } from 'lucide-react';
+import { Play, Pause, Square, Minus, Plus, Check, X, Trash2 } from 'lucide-react';
 import { TomatoIcon } from './TomatoIcon';
 import { PomoTasks } from './PomoTasks';
 import { ModalShell } from './ModalShell';
+import { ClearPomoHistoryModal } from './ClearPomoHistoryModal';
 import { useHabits } from '@/context/HabitsContext';
 import { useTasks } from '@/context/TasksContext';
 import { usePomo } from '@/context/PomoContext';
@@ -35,7 +36,8 @@ const goalTarget = (goal: PomoGoal) =>
   goal.type === 'minutes' ? `${goal.target} min/dia` : `${goal.target} ${goal.target === 1 ? 'foco' : 'focos'}/dia`;
 
 export const PomoView: React.FC = () => {
-  const { pomoSessions, activeHabits } = useHabits();
+  const { pomoSessions, activeHabits, clearPomoHistory } = useHabits();
+  const [confirmClearOpen, setConfirmClearOpen] = useState(false);
   const { tasks } = useTasks();
   const { isHidden, active: isDiscreet } = useDiscreet();
   const {
@@ -374,9 +376,21 @@ export const PomoView: React.FC = () => {
 
   const historySection = (
     <div className="space-y-3">
-      <h3 className="text-xs font-mono uppercase tracking-wider text-zinc-600 dark:text-zinc-400">
-        Histórico
-      </h3>
+      <div className="flex items-center justify-between gap-2 min-h-[44px]">
+        <h3 className="text-xs font-mono uppercase tracking-wider text-zinc-600 dark:text-zinc-400">
+          Histórico
+        </h3>
+        {pomoSessions.length > 0 && (
+          <button
+            type="button"
+            onClick={() => setConfirmClearOpen(true)}
+            className="min-h-[44px] px-2.5 inline-flex items-center gap-1.5 rounded-xl text-xs font-medium text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-50 hover:bg-zinc-100 dark:hover:bg-zinc-800/80 transition-colors"
+          >
+            <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+            Limpar histórico
+          </button>
+        )}
+      </div>
       {history.length === 0 ? (
         <p className="text-xs text-zinc-600 dark:text-zinc-400 py-6 text-center border border-dashed border-zinc-200 dark:border-zinc-800 rounded-2xl">
           Nenhuma sessão registrada ainda. Inicie seu primeiro foco.
@@ -458,6 +472,17 @@ export const PomoView: React.FC = () => {
           {historySection}
         </>
       )}
+
+      {/* Confirmação para limpar histórico do Pomo */}
+      <ClearPomoHistoryModal
+        open={confirmClearOpen}
+        sessionCount={pomoSessions.length}
+        onClose={() => setConfirmClearOpen(false)}
+        onConfirm={() => {
+          setConfirmClearOpen(false);
+          void clearPomoHistory();
+        }}
+      />
 
       {/* Prompt pós-foco ao atingir a estimativa de pomos */}
       {pendingTask && (
