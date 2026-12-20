@@ -84,6 +84,7 @@ describe('goalProgress', () => {
     expect(p.current).toBe(2);
     expect(p.met).toBe(false);
     expect(goalLabel(p)).toBe('2/3 focos');
+    expect(goalLabel(goalProgress(sessionsGoal(1), 'h1', [], KEY))).toBe('0/1 foco');
     expect(isGoalMet(sessionsGoal(2), 'h1', sessions, KEY)).toBe(true);
   });
 

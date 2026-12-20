@@ -24,11 +24,22 @@ import { ModalShell } from './ModalShell';
 import { QuickTaskInput } from './QuickTaskInput';
 import { TaskRow } from './TaskRow';
 import { type PomoTask } from '@/types/habit';
+import { formatFractionUnit } from '@/lib/pluralize';
 
 const sameOrderGroup = (a: PomoTask, b: PomoTask): boolean =>
   (a.dueDate || '') === (b.dueDate || '') && (a.dueTime || '') === (b.dueTime || '');
 
-export const PomoTasks: React.FC = () => {
+interface PomoTasksProps {
+  /** Variante compacta para colunas estreitas no Foco Diário desktop */
+  compact?: boolean;
+  /** ID do campo de captura rápida */
+  inputId?: string;
+}
+
+export const PomoTasks: React.FC<PomoTasksProps> = ({
+  compact = false,
+  inputId = 'pomo-quick-task-input'
+}) => {
   const {
     activeTasks,
     completedTasks,
@@ -112,8 +123,8 @@ export const PomoTasks: React.FC = () => {
   };
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
+    <div className={compact ? 'space-y-3' : 'space-y-4'}>
+      <div className="flex items-center justify-between px-1 min-h-[20px]">
         <h3 className="text-xs font-mono uppercase tracking-wider text-zinc-600 dark:text-zinc-400">
           Tarefas ({activeTasks.length})
         </h3>
@@ -134,7 +145,7 @@ export const PomoTasks: React.FC = () => {
 
       {/* Campo de Captura Rápida */}
       <div className="p-3 sm:p-4 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/60 shadow-xs">
-        <QuickTaskInput inputId="pomo-quick-task-input" />
+        <QuickTaskInput inputId={inputId} compact={compact} />
       </div>
 
       {/* Lista de Tarefas Ativas */}
@@ -169,6 +180,7 @@ export const PomoTasks: React.FC = () => {
                 onMoveDown={() => handleMove(idx, 'down')}
                 onEdit={() => handleOpenEdit(task)}
                 onDelete={() => setTaskToDelete(task)}
+                compact={compact}
               />
             );
           })}
@@ -214,7 +226,7 @@ export const PomoTasks: React.FC = () => {
 
                     <div className="flex items-center gap-3 shrink-0">
                       <span className="font-mono text-[11px] text-zinc-500 dark:text-zinc-400 tabular-nums">
-                        {prog.done}/{prog.target} pomos
+                        {formatFractionUnit(prog.done, prog.target, 'pomo', 'pomos')}
                       </span>
                       <button
                         type="button"

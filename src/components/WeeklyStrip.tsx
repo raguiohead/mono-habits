@@ -63,7 +63,7 @@ export const WeeklyStrip: React.FC = () => {
 
   return (
     <div
-      className="py-2 select-none"
+      className="py-2 lg:py-0 select-none"
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
     >

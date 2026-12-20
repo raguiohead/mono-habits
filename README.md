@@ -23,7 +23,15 @@ O **MONO // HABITS** foi desenhado com um princípio radical: **eliminar o ruíd
 
 ---
 
-## 🆕 Novidades da versão 1.6.0
+## 🆕 Novidades da versão 1.7.0
+
+- **Layout para computador:** na web, em telas a partir de 1024px, o app usa a tela inteira: barra lateral com navegação e botão "Novo hábito ou tarefa", Foco Diário em colunas (hábitos, tarefas e agenda do dia lado a lado) e Grafo, Pomo e Hábitos em painéis. No celular e no app Android nada muda.
+- **Grafo mais justo:** hábitos novos não derrubam mais a taxa dos dias anteriores à criação.
+- **Hábitos "Evitar"** com contadores consistentes e ações de "Escorreguei"/"Desfazer" também na visão Dia.
+- **Lembrete na web:** com as notificações bloqueadas no navegador, dá para definir o horário e o app explica como liberar o aviso.
+- Correções de texto (plurais, "Maior ofensiva"), validação em português no formulário de hábito, hábitos ocultos com máscara na visão Dia e rótulo da hora atual sem sobreposição.
+
+## Versão 1.6.0
 
 - **Lembrete por hábito:** cada hábito pode ter o seu horário de aviso, que funciona com o app fechado no Android.
 - **Metas de quantidade e de tempo:** "8 copos", "30 min", com botões − e + e progresso parcial no cartão.

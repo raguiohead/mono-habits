@@ -51,3 +51,8 @@ export function groupHabitsByPeriod(habits: Habit[]): { grouped: boolean; sectio
 export function isSectionComplete(section: PeriodSection, completedIds: string[]): boolean {
   return section.habits.length > 0 && section.habits.every((h) => completedIds.includes(h.id));
 }
+
+/** Conta quantos hábitos da seção estão efetivamente concluídos (alinhado ao progresso diário, incluindo "Evitar" limpos) */
+export function countSectionDone(section: PeriodSection, effectiveDoneIds: string[]): number {
+  return section.habits.filter((h) => effectiveDoneIds.includes(h.id)).length;
+}

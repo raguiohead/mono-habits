@@ -16,12 +16,15 @@ interface QuickTaskInputProps {
   onCreated?: (task: PomoTask) => void;
   /** ID opcional do input para associação de rótulo acessível */
   inputId?: string;
+  /** Variante compacta para colunas estreitas no layout desktop */
+  compact?: boolean;
 }
 
 export const QuickTaskInput: React.FC<QuickTaskInputProps> = ({
   autoFocus = false,
   onCreated,
-  inputId
+  inputId,
+  compact = false
 }) => {
   const { createTask } = useTasks();
   const [text, setText] = useState('');
@@ -132,10 +135,12 @@ export const QuickTaskInput: React.FC<QuickTaskInputProps> = ({
           type="submit"
           disabled={!text.trim() || submitting}
           aria-label="Adicionar tarefa"
-          className="min-w-[44px] min-h-[44px] px-3.5 sm:px-4 rounded-xl bg-zinc-950 text-zinc-50 dark:bg-zinc-50 dark:text-zinc-950 text-xs font-medium flex items-center justify-center gap-1.5 hover:opacity-90 disabled:opacity-40 transition-opacity shrink-0"
+          className={`min-w-[44px] min-h-[44px] rounded-xl bg-zinc-950 text-zinc-50 dark:bg-zinc-50 dark:text-zinc-950 text-xs font-medium flex items-center justify-center gap-1.5 hover:opacity-90 disabled:opacity-40 transition-opacity shrink-0 ${
+            compact ? 'px-3 2xl:px-4' : 'px-3.5 sm:px-4'
+          }`}
         >
           <Plus className="w-4 h-4" />
-          <span className="hidden sm:inline">Adicionar</span>
+          <span className={compact ? 'hidden 2xl:inline' : 'hidden sm:inline'}>Adicionar</span>
         </button>
       </div>
 

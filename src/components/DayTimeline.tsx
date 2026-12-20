@@ -1,17 +1,20 @@
 import React, { useEffect, useMemo } from 'react';
-import { Check, RefreshCw, AlertCircle, Calendar as CalendarIcon } from 'lucide-react';
+import { Check, RefreshCw, AlertCircle, Calendar as CalendarIcon, ShieldCheck, ShieldOff } from 'lucide-react';
 import { useHabits } from '@/context/HabitsContext';
 import { useTasks } from '@/context/TasksContext';
 import { useCalendar } from '@/context/CalendarContext';
 import { useDiscreet } from '@/context/SettingsContext';
 import { HabitIcon } from './HabitIcon';
 import { toDateKey } from '@/lib/dateUtils';
+import { canSlipOn, isAvoid, type AvoidDayStatus } from '@/lib/avoid';
+import { HIDDEN_TITLE } from '@/lib/discreet';
 import { PERIOD_LABEL } from '@/lib/periods';
 import {
   TIMELINE_START_HOUR,
   TIMELINE_END_HOUR,
   buildTimeline,
   formatMinutesToHHMM,
+  isHourLabelHiddenByNow,
   type TimelineTimedItem,
   type TimelineUntimedItem
 } from '@/lib/timeline';
@@ -21,6 +24,8 @@ interface DayTimelineProps {
   selectedDateKey: string;
   now: Date;
   onOpenEditModal: (habit: Habit) => void;
+  /** Oculta a lista "Sem horário" quando hábitos e tarefas já aparecem em colunas próprias no desktop */
+  hideUntimed?: boolean;
 }
 
 const HOUR_HEIGHT_PX = 64;
@@ -33,12 +38,21 @@ const KIND_TAG: Record<TimelineTimedItem['kind'], string> = {
   task: 'TAREFA'
 };
 
+function avoidStatusLabel(status: AvoidDayStatus | undefined, isToday: boolean): string {
+  if (status === 'slipped') return isToday ? 'Escorregou hoje' : 'Escorregou neste dia';
+  if (status === 'in-progress') return 'Limpo · hoje em andamento';
+  if (status === 'clean') return 'Dia limpo';
+  if (status === 'future') return 'Ainda não aconteceu';
+  return 'Fora da agenda';
+}
+
 export const DayTimeline: React.FC<DayTimelineProps> = ({
   selectedDateKey,
   now,
-  onOpenEditModal
+  onOpenEditModal,
+  hideUntimed = false
 }) => {
-  const { activeHabits, logs, toggleHabitCompletion } = useHabits();
+  const { activeHabits, logs, slips, toggleHabitCompletion, markSlip, undoSlip } = useHabits();
   const { tasks, toggleTaskDone } = useTasks();
   const {
     enabled: calendarEnabled,
@@ -68,10 +82,12 @@ export const DayTimeline: React.FC<DayTimelineProps> = ({
         events,
         habits: activeHabits,
         logs,
+        slips,
+        today: now,
         tasks,
         discreet
       }),
-    [selectedDateKey, events, activeHabits, logs, tasks, discreet]
+    [selectedDateKey, events, activeHabits, logs, slips, now, tasks, discreet]
   );
 
   const startHour = useMemo(() => {
@@ -169,6 +185,11 @@ export const DayTimeline: React.FC<DayTimelineProps> = ({
           ? 'Tarefa oculta'
           : item.title;
 
+    const isAvoidItem = item.kind === 'habit' && Boolean(item.habit && isAvoid(item.habit));
+    const slipped = isAvoidItem && item.avoidStatus === 'slipped';
+    const cleanAvoid = isAvoidItem && (item.avoidStatus === 'in-progress' || item.avoidStatus === 'clean');
+    const struck = !isAvoidItem && item.done;
+
     return (
       <div
         key={item.id}
@@ -183,25 +204,43 @@ export const DayTimeline: React.FC<DayTimelineProps> = ({
       >
         <div
           className={`h-full w-full rounded-xl border px-2.5 py-1.5 flex items-start gap-2 overflow-hidden transition-colors ${
-            item.done
+            slipped ? '!border-dashed ' : ''
+          }${
+            struck
               ? 'border-zinc-200 dark:border-zinc-800 bg-zinc-100 dark:bg-zinc-800/80'
               : 'border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-xs'
           }`}
         >
-          <button
-            type="button"
-            role="checkbox"
-            aria-checked={item.done}
-            aria-label={`${item.done ? 'Desmarcar' : 'Marcar'} ${accessibleName}`}
-            onClick={() => handleToggleTimed(item)}
-            className={`relative mt-0.5 w-6 h-6 rounded-lg border flex items-center justify-center shrink-0 transition-colors before:absolute before:-inset-2.5 before:content-[''] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950 dark:focus-visible:ring-zinc-50 ${
-              item.done
-                ? 'bg-zinc-950 border-zinc-950 text-zinc-50 dark:bg-zinc-50 dark:border-zinc-50 dark:text-zinc-950'
-                : 'bg-[#FAFAFA] dark:bg-[#09090B] border-zinc-300 dark:border-zinc-600 hover:border-zinc-950 dark:hover:border-zinc-50'
-            }`}
-          >
-            {item.done && <Check className="w-3.5 h-3.5 stroke-[2.5]" />}
-          </button>
+          {isAvoidItem ? (
+            <div
+              role="img"
+              aria-label={avoidStatusLabel(item.avoidStatus, isToday)}
+              className={`mt-0.5 w-6 h-6 rounded-lg border flex items-center justify-center shrink-0 ${
+                slipped
+                  ? 'border-dashed border-zinc-400 dark:border-zinc-600 text-zinc-400 dark:text-zinc-500'
+                  : cleanAvoid
+                    ? 'border-zinc-950 dark:border-zinc-50 text-zinc-950 dark:text-zinc-50'
+                    : 'border-zinc-200 dark:border-zinc-800 text-zinc-300 dark:text-zinc-600'
+              }`}
+            >
+              {slipped ? <ShieldOff className="w-3.5 h-3.5" /> : <ShieldCheck className="w-3.5 h-3.5" />}
+            </div>
+          ) : (
+            <button
+              type="button"
+              role="checkbox"
+              aria-checked={item.done}
+              aria-label={`${item.done ? 'Desmarcar' : 'Marcar'} ${accessibleName}`}
+              onClick={() => handleToggleTimed(item)}
+              className={`relative mt-0.5 w-6 h-6 rounded-lg border flex items-center justify-center shrink-0 transition-colors before:absolute before:-inset-2.5 before:content-[''] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950 dark:focus-visible:ring-zinc-50 ${
+                item.done
+                  ? 'bg-zinc-950 border-zinc-950 text-zinc-50 dark:bg-zinc-50 dark:border-zinc-50 dark:text-zinc-950'
+                  : 'bg-[#FAFAFA] dark:bg-[#09090B] border-zinc-300 dark:border-zinc-600 hover:border-zinc-950 dark:hover:border-zinc-50'
+              }`}
+            >
+              {item.done && <Check className="w-3.5 h-3.5 stroke-[2.5]" />}
+            </button>
+          )}
 
           <div
             onClick={() => {
@@ -214,13 +253,21 @@ export const DayTimeline: React.FC<DayTimelineProps> = ({
             }`}
           >
             {item.kind === 'habit' && item.hidden ? (
-              <div className="flex items-center gap-1.5" aria-label="Hábito oculto">
+              <div className="flex items-center gap-1.5 min-w-0" aria-label="Hábito oculto">
                 <span
-                  className={`inline-flex items-center justify-center w-5 h-5 rounded-md border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 ${
+                  className={`inline-flex items-center justify-center w-5 h-5 rounded-md border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 shrink-0 ${
                     item.done ? 'text-zinc-400 dark:text-zinc-500' : 'text-zinc-700 dark:text-zinc-300'
                   }`}
                 >
                   <HabitIcon iconKey={item.icon || 'target'} className="w-3 h-3" />
+                </span>
+                <span
+                  aria-hidden="true"
+                  className={`font-mono tracking-widest text-[11px] opacity-60 truncate ${
+                    item.done ? 'line-through text-zinc-400 dark:text-zinc-500' : 'text-zinc-950 dark:text-zinc-50'
+                  }`}
+                >
+                  {HIDDEN_TITLE}
                 </span>
               </div>
             ) : (
@@ -341,47 +388,55 @@ export const DayTimeline: React.FC<DayTimelineProps> = ({
           </p>
         )}
 
-        <div className="relative" style={{ height: `${gridHeightPx + 16}px` }}>
-          {/* Marcadores de hora (TimelineHour) */}
-          {hours.map((hour) => {
-            const topPx = (hour - startHour) * HOUR_HEIGHT_PX;
-            const label = `${String(hour).padStart(2, '0')}:00`;
-            return (
+        <div className="lg:max-h-[640px] xl:max-h-[700px] lg:overflow-y-auto lg:pr-1">
+          <div className="relative" style={{ height: `${gridHeightPx + 16}px` }}>
+            {/* Marcadores de hora (TimelineHour) */}
+            {hours.map((hour) => {
+              const topPx = (hour - startHour) * HOUR_HEIGHT_PX;
+              const label = `${String(hour).padStart(2, '0')}:00`;
+              const collidesWithNow = isHourLabelHiddenByNow(hour, nowMinutes, showNowLine);
+              return (
+                <div
+                  key={hour}
+                  style={{ top: `${topPx}px` }}
+                  className="absolute inset-x-0 flex items-center gap-2 pointer-events-none"
+                >
+                  <span
+                    aria-hidden={collidesWithNow || undefined}
+                    className={`w-10 shrink-0 text-right text-[10px] font-mono tabular-nums tracking-wider text-zinc-500 dark:text-zinc-400 -mt-0.5 transition-opacity ${
+                      collidesWithNow ? 'opacity-0' : ''
+                    }`}
+                  >
+                    {label}
+                  </span>
+                  <span className="flex-1 h-px bg-zinc-200 dark:bg-zinc-800" />
+                </div>
+              );
+            })}
+
+            {/* Linha do "agora" (somente no dia de hoje) */}
+            {showNowLine && (
               <div
-                key={hour}
-                style={{ top: `${topPx}px` }}
-                className="absolute inset-x-0 flex items-center gap-2 pointer-events-none"
+                data-testid="timeline-now-line"
+                style={{ top: `${nowTopPx}px` }}
+                className="absolute inset-x-0 flex items-center gap-1.5 z-30 pointer-events-none -translate-y-1/2"
               >
-                <span className="w-10 shrink-0 text-right text-[10px] font-mono tabular-nums tracking-wider text-zinc-500 dark:text-zinc-400 -mt-0.5">
-                  {label}
+                <span className="w-10 shrink-0 text-right text-[10px] font-mono font-semibold tabular-nums text-zinc-950 dark:text-zinc-50">
+                  {formatMinutesToHHMM(nowMinutes)}
                 </span>
-                <span className="flex-1 h-px bg-zinc-200 dark:bg-zinc-800" />
+                <span className="w-2 h-2 rounded-full bg-zinc-950 dark:bg-zinc-50 shrink-0 -ml-0.5" />
+                <span className="flex-1 h-0.5 bg-zinc-950 dark:bg-zinc-50" />
               </div>
-            );
-          })}
+            )}
 
-          {/* Linha do "agora" (somente no dia de hoje) */}
-          {showNowLine && (
-            <div
-              data-testid="timeline-now-line"
-              style={{ top: `${nowTopPx}px` }}
-              className="absolute inset-x-0 flex items-center gap-1.5 z-30 pointer-events-none -translate-y-1/2"
-            >
-              <span className="w-10 shrink-0 text-right text-[10px] font-mono font-semibold tabular-nums text-zinc-950 dark:text-zinc-50">
-                {formatMinutesToHHMM(nowMinutes)}
-              </span>
-              <span className="w-2 h-2 rounded-full bg-zinc-950 dark:bg-zinc-50 shrink-0 -ml-0.5" />
-              <span className="flex-1 h-0.5 bg-zinc-950 dark:bg-zinc-50" />
-            </div>
-          )}
-
-          {/* Blocos com horário (TimelineBlock) */}
-          {timeline.timed.map(renderTimedBlock)}
+            {/* Blocos com horário (TimelineBlock) */}
+            {timeline.timed.map(renderTimedBlock)}
+          </div>
         </div>
       </section>
 
       {/* Sem horário (agrupado por período) */}
-      {timeline.untimed.length > 0 && (
+      {!hideUntimed && timeline.untimed.length > 0 && (
         <section
           aria-label="Sem horário"
           data-testid="timeline-untimed"
@@ -413,34 +468,59 @@ export const DayTimeline: React.FC<DayTimelineProps> = ({
                         ? 'Tarefa oculta'
                         : item.title;
 
+                  const isAvoidItem = item.kind === 'habit' && Boolean(item.habit && isAvoid(item.habit));
+                  const slipped = isAvoidItem && item.avoidStatus === 'slipped';
+                  const cleanAvoid = isAvoidItem && (item.avoidStatus === 'in-progress' || item.avoidStatus === 'clean');
+                  const canSlip = isAvoidItem && item.habit ? canSlipOn(item.habit, selectedDateKey, now) : false;
+                  const avoidText = isAvoidItem ? avoidStatusLabel(item.avoidStatus, isToday) : '';
+                  const struck = !isAvoidItem && item.done;
+
                   return (
                     <div
                       key={item.id}
                       className={`p-3 rounded-2xl border flex items-center gap-3 transition-colors ${
-                        item.done
+                        slipped ? '!border-dashed ' : ''
+                      }${
+                        struck
                           ? 'border-zinc-200 dark:border-zinc-800 bg-zinc-100 dark:bg-zinc-800/70'
                           : 'border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/60'
                       }`}
                     >
-                      <button
-                        type="button"
-                        role="checkbox"
-                        aria-checked={item.done}
-                        aria-label={`${item.done ? 'Desmarcar' : 'Marcar'} ${accessibleName}`}
-                        onClick={() => handleToggleUntimed(item)}
-                        className={`relative w-7 h-7 rounded-xl border flex items-center justify-center shrink-0 transition-colors before:absolute before:-inset-2 before:content-[''] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950 dark:focus-visible:ring-zinc-50 ${
-                          item.done
-                            ? 'bg-zinc-950 border-zinc-950 text-zinc-50 dark:bg-zinc-50 dark:border-zinc-50 dark:text-zinc-950'
-                            : 'bg-[#FAFAFA] dark:bg-[#09090B] border-zinc-300 dark:border-zinc-700 hover:border-zinc-950 dark:hover:border-zinc-50'
-                        }`}
-                      >
-                        {item.done && <Check className="w-4 h-4 stroke-[2.5]" />}
-                      </button>
+                      {isAvoidItem ? (
+                        <div
+                          role="img"
+                          aria-label={avoidText}
+                          className={`w-7 h-7 rounded-xl border flex items-center justify-center shrink-0 ${
+                            slipped
+                              ? 'border-dashed border-zinc-400 dark:border-zinc-600 text-zinc-400 dark:text-zinc-500'
+                              : cleanAvoid
+                                ? 'border-zinc-950 dark:border-zinc-50 text-zinc-950 dark:text-zinc-50'
+                                : 'border-zinc-200 dark:border-zinc-800 text-zinc-300 dark:text-zinc-600'
+                          }`}
+                        >
+                          {slipped ? <ShieldOff className="w-4 h-4" /> : <ShieldCheck className="w-4 h-4" />}
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          role="checkbox"
+                          aria-checked={item.done}
+                          aria-label={`${item.done ? 'Desmarcar' : 'Marcar'} ${accessibleName}`}
+                          onClick={() => handleToggleUntimed(item)}
+                          className={`relative w-7 h-7 rounded-xl border flex items-center justify-center shrink-0 transition-colors before:absolute before:-inset-2 before:content-[''] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950 dark:focus-visible:ring-zinc-50 ${
+                            item.done
+                              ? 'bg-zinc-950 border-zinc-950 text-zinc-50 dark:bg-zinc-50 dark:border-zinc-50 dark:text-zinc-950'
+                              : 'bg-[#FAFAFA] dark:bg-[#09090B] border-zinc-300 dark:border-zinc-700 hover:border-zinc-950 dark:hover:border-zinc-50'
+                          }`}
+                        >
+                          {item.done && <Check className="w-4 h-4 stroke-[2.5]" />}
+                        </button>
+                      )}
 
                       {item.kind === 'habit' && (
                         <span
                           className={`w-8 h-8 rounded-xl border border-zinc-200 dark:border-zinc-800 flex items-center justify-center shrink-0 ${
-                            item.done
+                            struck
                               ? 'bg-transparent text-zinc-400 dark:text-zinc-500'
                               : 'bg-zinc-50 dark:bg-zinc-950 text-zinc-800 dark:text-zinc-200'
                           }`}
@@ -458,11 +538,22 @@ export const DayTimeline: React.FC<DayTimelineProps> = ({
                         className={`min-w-0 flex-1 ${item.kind === 'habit' ? 'cursor-pointer' : ''}`}
                       >
                         {item.kind === 'habit' && item.hidden ? (
-                          <span className="sr-only">Hábito oculto</span>
+                          <p
+                            className={`text-sm font-medium tracking-tight truncate ${
+                              struck
+                                ? 'line-through text-zinc-400 dark:text-zinc-500'
+                                : 'text-zinc-950 dark:text-zinc-50'
+                            }`}
+                          >
+                            <span className="font-mono tracking-widest text-xs opacity-60" aria-hidden="true">
+                              {HIDDEN_TITLE}
+                            </span>
+                            <span className="sr-only">Hábito oculto</span>
+                          </p>
                         ) : (
                           <p
                             className={`text-sm font-medium tracking-tight truncate ${
-                              item.done
+                              struck
                                 ? 'line-through text-zinc-400 dark:text-zinc-500'
                                 : 'text-zinc-950 dark:text-zinc-50'
                             }`}
@@ -470,11 +561,31 @@ export const DayTimeline: React.FC<DayTimelineProps> = ({
                             {item.title}
                           </p>
                         )}
+                        {isAvoidItem && (
+                          <p className="text-[10px] font-mono text-zinc-600 dark:text-zinc-400 truncate mt-0.5">
+                            {avoidText}
+                          </p>
+                        )}
                       </div>
 
-                      <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500 dark:text-zinc-400 shrink-0">
-                        {item.kind === 'habit' ? 'Hábito' : 'Tarefa'}
-                      </span>
+                      {isAvoidItem && canSlip && item.habit ? (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (slipped) void undoSlip(item.habit!.id, selectedDateKey);
+                            else void markSlip(item.habit!.id, selectedDateKey);
+                          }}
+                          aria-label={`${slipped ? 'Desfazer escorregão em' : 'Registrar escorregão em'} ${accessibleName}`}
+                          className="relative px-2.5 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 text-[10px] font-mono text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors shrink-0 before:absolute before:-inset-x-1 before:-inset-y-2.5 before:content-['']"
+                        >
+                          {slipped ? 'Desfazer' : 'Escorreguei'}
+                        </button>
+                      ) : (
+                        <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500 dark:text-zinc-400 shrink-0">
+                          {item.kind === 'habit' ? 'Hábito' : 'Tarefa'}
+                        </span>
+                      )}
                     </div>
                   );
                 })}

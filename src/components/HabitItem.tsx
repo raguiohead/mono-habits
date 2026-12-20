@@ -19,6 +19,7 @@ import { isWeeklyOn, weekStartKey, weekStatus } from '@/lib/weekly';
 import { parseDateKey, toDateKey } from '@/lib/dateUtils';
 import { avoidDayStatus, canSlipOn, isSlipped } from '@/lib/avoid';
 import { calculateStreak, calculateBestStreak } from '@/lib/analytics';
+import { hideTitleButtonLabel } from '@/lib/discreet';
 import { highestMilestone } from '@/lib/milestones';
 
 interface HabitItemProps {
@@ -53,8 +54,9 @@ const HabitItemBase: React.FC<HabitItemProps> = ({
   } = useHabits();
   const { settings } = useSettings();
   // Título oculto pela escolha do hábito (olho) ou pelo modo discreto global
-  const { isHidden } = useDiscreet();
+  const { active: discreet, isHidden } = useDiscreet();
   const hidden = isHidden(habit);
+  const eyeLabel = hideTitleButtonLabel(habit, discreet);
 
   // Hábito a evitar: não tem check-in. O estado vem dos escorregões, e a ação é "Escorreguei"
   const avoid = habit.kind === 'avoid';
@@ -374,10 +376,10 @@ const HabitItemBase: React.FC<HabitItemProps> = ({
             toggleHideTitle(habit);
           }}
           className={`${actionBtn} rounded-lg opacity-60 hover:opacity-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-600 dark:text-zinc-400 transition-colors`}
-          aria-label={habit.hideTitle ? 'Mostrar título do hábito' : 'Ocultar título do hábito'}
-          title={habit.hideTitle ? 'Mostrar título do hábito' : 'Ocultar título do hábito'}
+          aria-label={eyeLabel}
+          title={eyeLabel}
         >
-          {habit.hideTitle ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+          {hidden ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
         </button>
 
         {/* Editar */}

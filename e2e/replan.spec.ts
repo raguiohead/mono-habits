@@ -1,7 +1,7 @@
-import { test, expect } from '@playwright/test';
-import { collectConsoleProblems } from './helpers';
+import { type Page } from '@playwright/test';
+import { test, expect, collectConsoleProblems } from './helpers';
 
-async function seedReplanScenario(page: import('@playwright/test').Page) {
+async function seedReplanScenario(page: Page) {
   await page.goto('/');
   await page.getByText('Aceitar e começar').click();
 

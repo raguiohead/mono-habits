@@ -260,6 +260,8 @@ export function weekOutcome(
   if (sunday >= toDateKey(today)) return null; // ainda em andamento
   const st = weekStatus(habit, weekKey, logs);
   if (!st) return null;
-  if (firstWeekKey(habit) === weekKey && !st.met) return null;
+  const first = firstWeekKey(habit);
+  if (first && weekKey < first) return null;
+  if (first === weekKey && !st.met) return null;
   return { met: st.met };
 }

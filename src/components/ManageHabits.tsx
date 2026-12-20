@@ -6,6 +6,7 @@ import { HabitCover } from './HabitCover';
 import { DAYS_SHORT } from '@/lib/dateUtils';
 import { type Habit } from '@/types/habit';
 import { useDiscreet } from '@/context/SettingsContext';
+import { hideTitleButtonLabel } from '@/lib/discreet';
 import { MILESTONES, getHabitMilestones } from '@/lib/milestones';
 import { categoryKey, getCategoryCounts } from '@/lib/categories';
 import { hasWeeklyTarget, targetForWeek, weekStartKey } from '@/lib/weekly';
@@ -45,7 +46,7 @@ export const ManageHabits: React.FC<ManageHabitsProps> = ({
   onConfirmDelete
 }) => {
   const { habits, toggleArchiveHabit, toggleHideTitle } = useHabits();
-  const { isHidden } = useDiscreet();
+  const { active: discreet, isHidden } = useDiscreet();
   const [filter, setFilter] = useState<'active' | 'archived'>('active');
 
   // Filtro de categoria (somente sessão; null = "Todas")
@@ -143,7 +144,7 @@ export const ManageHabits: React.FC<ManageHabitsProps> = ({
           ref={chipsRef}
           role="radiogroup"
           aria-label="Filtrar por categoria"
-          className="-mx-4 px-4 sm:mx-0 sm:px-0 flex items-center gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          className="-mx-4 px-4 sm:mx-0 sm:px-0 flex items-center gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:flex-wrap lg:overflow-visible"
         >
           {chipOptions.map((opt, i) => {
             const selected = opt.key === activeCategory;
@@ -193,12 +194,12 @@ export const ManageHabits: React.FC<ManageHabitsProps> = ({
           </p>
         </div>
       ) : (
-        <div className="space-y-2.5">
+        <div className="space-y-2.5 lg:space-y-0 lg:grid lg:grid-cols-2 2xl:grid-cols-3 lg:gap-4">
           {filteredHabits.map((habit) => (
             <div
               key={habit.id}
               data-testid="manage-habit-card"
-              className="flex flex-col sm:flex-row sm:items-center sm:justify-between p-3.5 sm:p-4 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:border-zinc-300 dark:hover:border-zinc-700 transition-colors shadow-xs gap-2 sm:gap-3"
+              className="flex flex-col sm:flex-row sm:items-center sm:justify-between lg:flex-col lg:items-stretch lg:justify-between p-3.5 sm:p-4 lg:p-5 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:border-zinc-300 dark:hover:border-zinc-700 transition-colors shadow-xs gap-2 sm:gap-3 lg:gap-4"
             >
               <div data-testid="manage-habit-info" className="flex items-center gap-3.5 min-w-0">
                 <div className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 overflow-hidden border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-800/60 text-zinc-700 dark:text-zinc-300">
@@ -246,15 +247,15 @@ export const ManageHabits: React.FC<ManageHabitsProps> = ({
               </div>
 
               {/* Ações: no celular ficam numa linha própria para não espremer o nome */}
-              <div className="flex items-center justify-end gap-1 shrink-0">
+              <div className="flex items-center justify-end gap-1 shrink-0 lg:pt-3 lg:border-t lg:border-zinc-100 dark:lg:border-zinc-800/80">
                 <button
                   type="button"
                   onClick={() => toggleHideTitle(habit)}
                   className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
-                  aria-label={habit.hideTitle ? 'Mostrar nome do hábito' : 'Ocultar nome do hábito'}
-                  title={habit.hideTitle ? 'Mostrar nome do hábito' : 'Ocultar nome do hábito'}
+                  aria-label={hideTitleButtonLabel(habit, discreet)}
+                  title={hideTitleButtonLabel(habit, discreet)}
                 >
-                  {habit.hideTitle ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  {isHidden(habit) ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
 
                 <button
