@@ -39,7 +39,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenSettings }) => {
     syncState === 'synced' && user ? 'Nuvem ativa' : syncState === 'connecting' ? 'Conectando' : 'Modo local';
 
   return (
-    <header className="flex flex-col gap-5 pb-6 border-b border-zinc-200 dark:border-zinc-800/80">
+    <header className="flex flex-col gap-5 pb-6 border-b border-zinc-200 dark:border-zinc-800/80 lg:hidden">
       <div className="flex items-center justify-between gap-2 sm:gap-4">
         {/* Marca Monocromática */}
         <div className="flex items-center gap-2 sm:gap-3 min-w-0">
