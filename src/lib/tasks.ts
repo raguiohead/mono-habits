@@ -275,3 +275,79 @@ export function toFirestoreTask(task: PomoTask): Record<string, unknown> {
 
   return clean(task) as Record<string, unknown>;
 }
+
+export type TaskEditableFields = Partial<
+  Pick<PomoTask, 'title' | 'notes' | 'estimatedPomos' | 'dueDate' | 'dueTime'>
+>;
+
+/**
+ * Aplica alterações editáveis a uma tarefa existente, normalizando campos,
+ * garantindo que `dueTime` só exista junto com `dueDate`, e atualizando `updatedAt`.
+ */
+export function applyTaskUpdate(
+  existing: PomoTask,
+  updates: TaskEditableFields,
+  nowMs: number = Date.now()
+): PomoTask {
+  const cleanNotes =
+    updates.notes !== undefined ? updates.notes.trim().slice(0, MAX_TASK_NOTES_LENGTH) : undefined;
+  const nextDueDate =
+    'dueDate' in updates
+      ? isValidTaskDate(updates.dueDate)
+        ? updates.dueDate
+        : undefined
+      : existing.dueDate;
+  const rawDueTime = 'dueTime' in updates ? updates.dueTime : existing.dueTime;
+  const nextDueTime = nextDueDate && isValidTaskTime(rawDueTime) ? rawDueTime : undefined;
+
+  const {
+    notes: _prevNotes,
+    dueDate: _prevDueDate,
+    dueTime: _prevDueTime,
+    ...baseExisting
+  } = existing;
+
+  return {
+    ...baseExisting,
+    ...(updates.title !== undefined ? { title: updates.title.trim().slice(0, MAX_TASK_TITLE_LENGTH) } : {}),
+    ...(updates.notes !== undefined
+      ? cleanNotes
+        ? { notes: cleanNotes }
+        : {}
+      : existing.notes
+        ? { notes: existing.notes }
+        : {}),
+    ...(nextDueDate ? { dueDate: nextDueDate } : {}),
+    ...(nextDueTime ? { dueTime: nextDueTime } : {}),
+    ...(updates.estimatedPomos !== undefined
+      ? { estimatedPomos: clampPomos(updates.estimatedPomos) }
+      : {}),
+    updatedAt: nowMs
+  };
+}
+
+/**
+ * Marca uma tarefa como excluída usando tombstone (`deleted: true`),
+ * preservando os demais campos para propagação na sincronização com o Google Tasks.
+ */
+export function markTaskDeleted(existing: PomoTask, nowMs: number = Date.now()): PomoTask {
+  return {
+    ...existing,
+    deleted: true,
+    updatedAt: nowMs
+  };
+}
+
+/**
+ * Define o estado de conclusão da tarefa (`done` + `doneAt` quando concluída),
+ * atualizando `updatedAt` para merge last-writer-wins.
+ */
+export function setTaskDone(existing: PomoTask, done: boolean, nowMs: number = Date.now()): PomoTask {
+  const { doneAt: _prevDoneAt, ...baseExisting } = existing;
+  return {
+    ...baseExisting,
+    done,
+    ...(done ? { doneAt: nowMs } : {}),
+    updatedAt: nowMs
+  };
+}
