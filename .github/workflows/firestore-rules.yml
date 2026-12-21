@@ -44,3 +44,9 @@ jobs:
 
       - name: Executar testes de regras do Firestore
         run: npm run test:rules
+
+      - name: Instalar dependências do pacote MCP
+        run: npm --prefix mcp ci
+
+      - name: Executar testes do MCP (unitários, stdio e emuladores Auth + Firestore)
+        run: npm run test:mcp
