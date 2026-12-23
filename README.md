@@ -23,7 +23,19 @@ O **MONO // HABITS** foi desenhado com um princípio radical: **eliminar o ruíd
 
 ---
 
-## 🆕 Novidades da versão 1.9.0
+## 🆕 Novidades da versão 2.0.0
+
+- **Metas:** crie metas de longo prazo com prazo e progresso, ligadas ou não a um hábito. Elas sincronizam com a sua conta.
+- **Lembretes no horário certo (Android):** com a permissão de alarmes do sistema, os lembretes tocam no minuto marcado.
+- **Tarefas mais fáceis de editar:** janela própria de edição e menu de ações no celular.
+- **Arquivar com desfazer:** dá para voltar atrás na hora, mesmo sem internet.
+- **Tema Sistema:** o app pode acompanhar o tema claro ou escuro do aparelho.
+- **Botão voltar nas Configurações (Android):** volta uma tela por vez, e os avisos não cobrem mais os botões.
+- **Google Agenda com menos acesso:** o app pede só a lista de agendas e a leitura de eventos. Quem já usava pode precisar reconectar uma vez, em **Foco > Dia > Atualizar**.
+- **Página Sobre e política atualizada:** o que é lido, onde fica e como apagar. As boas-vindas aparecem uma vez para o novo aceite.
+- **Assistentes de IA (MCP, experimental):** agora também consulta e atualiza metas.
+
+## Versão 1.9.0
 
 - **Detalhes do hábito:** tocar no cartão abre uma janela com ofensivas, check-ins, agenda e ações (editar, ocultar, arquivar e excluir). Para marcar o hábito, toque no botão de conclusão do cartão.
 - **Botão voltar no Android:** fecha a janela aberta em vez de sair do app.
