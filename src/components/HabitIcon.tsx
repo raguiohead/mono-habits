@@ -19,30 +19,37 @@ import {
   type LucideIcon
 } from 'lucide-react';
 
+import { HABIT_ICON_LIST } from '@/lib/habitIcons';
+
 export interface IconDefinition {
   key: string;
   label: string;
   Icon: LucideIcon;
 }
 
-export const HABIT_ICONS: IconDefinition[] = [
-  { key: 'target', label: 'Foco', Icon: Target },
-  { key: 'book', label: 'Leitura', Icon: BookOpen },
-  { key: 'dumbbell', label: 'Treino', Icon: Dumbbell },
-  { key: 'droplets', label: 'Água', Icon: Droplets },
-  { key: 'brain', label: 'Mente', Icon: Brain },
-  { key: 'zap', label: 'Energia', Icon: Zap },
-  { key: 'code', label: 'Código', Icon: Code },
-  { key: 'pen', label: 'Escrita', Icon: PenTool },
-  { key: 'coffee', label: 'Rotina', Icon: Coffee },
-  { key: 'heart', label: 'Saúde', Icon: Heart },
-  { key: 'clock', label: 'Tempo', Icon: Clock },
-  { key: 'briefcase', label: 'Trabalho', Icon: Briefcase },
-  { key: 'music', label: 'Música', Icon: Music },
-  { key: 'feather', label: 'Leveza', Icon: Feather },
-  { key: 'activity', label: 'Movimento', Icon: Activity },
-  { key: 'award', label: 'Meta', Icon: Award }
-];
+const ICON_COMPONENTS: Record<string, LucideIcon> = {
+  target: Target,
+  book: BookOpen,
+  dumbbell: Dumbbell,
+  droplets: Droplets,
+  brain: Brain,
+  zap: Zap,
+  code: Code,
+  pen: PenTool,
+  coffee: Coffee,
+  heart: Heart,
+  clock: Clock,
+  briefcase: Briefcase,
+  music: Music,
+  feather: Feather,
+  activity: Activity,
+  award: Award
+};
+
+export const HABIT_ICONS: IconDefinition[] = HABIT_ICON_LIST.map((item) => ({
+  ...item,
+  Icon: ICON_COMPONENTS[item.key] || Target
+}));
 
 interface HabitIconProps {
   iconKey: string;

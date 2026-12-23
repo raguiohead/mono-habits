@@ -2,16 +2,16 @@ import React, { createContext, useContext, useState, useEffect, useCallback, use
 import { type PomoTask } from '@/types/habit';
 import { loadLocalTasks, saveLocalTasks } from '@/lib/storage';
 import {
+  applyTaskUpdate,
   createPomoTask,
+  markTaskDeleted,
   normalizeTask,
+  setTaskDone,
   toFirestoreTask,
-  MIN_TASK_POMOS,
   MAX_TASK_POMOS,
   DEFAULT_TASK_POMOS,
   getLinkableTasks,
-  sortActiveTasks,
-  isValidTaskDate,
-  isValidTaskTime
+  sortActiveTasks
 } from '@/lib/tasks';
 import { useHabits } from '@/context/HabitsContext';
 import { useSettings } from '@/context/SettingsContext';
@@ -682,45 +682,7 @@ export const TasksProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const existing = rawTasksRef.current.find((t) => t.id === taskId);
       if (!existing) return;
 
-      const cleanNotes = updates.notes !== undefined ? updates.notes.trim().slice(0, 1000) : undefined;
-      const nextDueDate =
-        'dueDate' in updates
-          ? isValidTaskDate(updates.dueDate)
-            ? updates.dueDate
-            : undefined
-          : existing.dueDate;
-      const rawDueTime = 'dueTime' in updates ? updates.dueTime : existing.dueTime;
-      const nextDueTime = nextDueDate && isValidTaskTime(rawDueTime) ? rawDueTime : undefined;
-
-      const {
-        notes: _prevNotes,
-        dueDate: _prevDueDate,
-        dueTime: _prevDueTime,
-        ...baseExisting
-      } = existing;
-      const updated: PomoTask = {
-        ...baseExisting,
-        ...(updates.title !== undefined ? { title: updates.title.trim().slice(0, 200) } : {}),
-        ...(updates.notes !== undefined
-          ? cleanNotes
-            ? { notes: cleanNotes }
-            : {}
-          : existing.notes
-            ? { notes: existing.notes }
-            : {}),
-        ...(nextDueDate ? { dueDate: nextDueDate } : {}),
-        ...(nextDueTime ? { dueTime: nextDueTime } : {}),
-        ...(updates.estimatedPomos !== undefined
-          ? {
-              estimatedPomos: Math.min(
-                MAX_TASK_POMOS,
-                Math.max(MIN_TASK_POMOS, Math.round(updates.estimatedPomos))
-              )
-            }
-          : {}),
-        updatedAt: Date.now()
-      };
-
+      const updated = applyTaskUpdate(existing, updates, Date.now());
       await persistAndSyncTask(updated);
       showToast('Tarefa atualizada.');
     },
@@ -732,12 +694,7 @@ export const TasksProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const existing = rawTasksRef.current.find((t) => t.id === taskId);
       if (!existing) return;
 
-      const tombstone: PomoTask = {
-        ...existing,
-        deleted: true,
-        updatedAt: Date.now()
-      };
-
+      const tombstone = markTaskDeleted(existing, Date.now());
       await persistAndSyncTask(tombstone);
       showToast('Tarefa excluída.');
     },
@@ -750,15 +707,7 @@ export const TasksProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       if (!existing) return;
 
       const nextDone = !existing.done;
-      const now = Date.now();
-      const { doneAt: _prevDoneAt, ...baseExisting } = existing;
-      const updated: PomoTask = {
-        ...baseExisting,
-        done: nextDone,
-        ...(nextDone ? { doneAt: now } : {}),
-        updatedAt: now
-      };
-
+      const updated = setTaskDone(existing, nextDone, Date.now());
       await persistAndSyncTask(updated);
       showToast(nextDone ? 'Tarefa concluída!' : 'Tarefa reaberta.');
     },
