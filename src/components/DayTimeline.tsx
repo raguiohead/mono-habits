@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo } from 'react';
-import { Check, RefreshCw, AlertCircle, Calendar as CalendarIcon, ShieldCheck, ShieldOff } from 'lucide-react';
+import { Check, RefreshCw, AlertCircle, Calendar as CalendarIcon, ShieldCheck, ShieldOff, Minus, Plus } from 'lucide-react';
 import { useHabits } from '@/context/HabitsContext';
 import { useTasks } from '@/context/TasksContext';
 import { useCalendar } from '@/context/CalendarContext';
@@ -7,6 +7,7 @@ import { useDiscreet } from '@/context/SettingsContext';
 import { HabitIcon } from './HabitIcon';
 import { toDateKey } from '@/lib/dateUtils';
 import { canSlipOn, isAvoid, type AvoidDayStatus } from '@/lib/avoid';
+import { amountLabel, getAmountStep, getProgress, normalizeAmountGoal } from '@/lib/amountGoals';
 import { HIDDEN_TITLE } from '@/lib/discreet';
 import { PERIOD_LABEL } from '@/lib/periods';
 import {
@@ -51,7 +52,7 @@ export const DayTimeline: React.FC<DayTimelineProps> = ({
   onOpenHabitDetail,
   hideUntimed = false
 }) => {
-  const { activeHabits, logs, slips, toggleHabitCompletion, markSlip, undoSlip } = useHabits();
+  const { activeHabits, logs, progress, slips, toggleHabitCompletion, incrementAmount, markSlip, undoSlip } = useHabits();
   const { tasks, toggleTaskDone } = useTasks();
   const {
     enabled: calendarEnabled,
@@ -498,6 +499,19 @@ export const DayTimeline: React.FC<DayTimelineProps> = ({
                   const canSlip = isAvoidItem && item.habit ? canSlipOn(item.habit, selectedDateKey, now) : false;
                   const avoidText = isAvoidItem ? avoidStatusLabel(item.avoidStatus, isToday) : '';
                   const struck = !isAvoidItem && item.done;
+                  const amountGoal =
+                    item.kind === 'habit' && item.habit && !isAvoidItem
+                      ? normalizeAmountGoal(item.habit.amountGoal)
+                      : undefined;
+                  const amountVal =
+                    amountGoal && item.habit
+                      ? getProgress(progress, selectedDateKey, item.habit.id) || (item.done ? amountGoal.target : 0)
+                      : 0;
+                  const amountStepVal = amountGoal ? getAmountStep(amountGoal) : 1;
+                  const amountText =
+                    amountGoal && item.habit
+                      ? amountLabel({ amountGoal }, amountVal, item.hidden)
+                      : '';
 
                   return (
                     <div
@@ -588,6 +602,11 @@ export const DayTimeline: React.FC<DayTimelineProps> = ({
                               {avoidText}
                             </p>
                           )}
+                          {amountGoal && (
+                            <p className="text-[11px] font-mono tabular-nums text-zinc-600 dark:text-zinc-400 truncate mt-0.5">
+                              {amountText}
+                            </p>
+                          )}
                         </button>
                       ) : (
                         <div className="min-w-0 flex-1">
@@ -616,6 +635,26 @@ export const DayTimeline: React.FC<DayTimelineProps> = ({
                         >
                           {slipped ? 'Desfazer' : 'Escorreguei'}
                         </button>
+                      ) : amountGoal && item.habit ? (
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => void incrementAmount(item.habit!.id, selectedDateKey, -amountStepVal)}
+                            disabled={amountVal <= 0 && !item.done}
+                            aria-label={`Diminuir ${accessibleName} em ${amountStepVal}`}
+                            className="w-11 h-11 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-zinc-800 flex items-center justify-center text-zinc-700 dark:text-zinc-200 disabled:opacity-35 disabled:pointer-events-none transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950 dark:focus-visible:ring-zinc-50"
+                          >
+                            <Minus className="w-3.5 h-3.5" aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void incrementAmount(item.habit!.id, selectedDateKey, amountStepVal)}
+                            aria-label={`Aumentar ${accessibleName} em ${amountStepVal}`}
+                            className="w-11 h-11 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-zinc-800 flex items-center justify-center text-zinc-700 dark:text-zinc-200 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950 dark:focus-visible:ring-zinc-50"
+                          >
+                            <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                          </button>
+                        </div>
                       ) : (
                         <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500 dark:text-zinc-400 shrink-0">
                           {item.kind === 'habit' ? 'Hábito' : 'Tarefa'}

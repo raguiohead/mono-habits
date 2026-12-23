@@ -87,6 +87,22 @@ export function buildReplanPlan(opts: BuildReplanPlanOptions): ReplanPlan {
 }
 
 /**
+ * Define o destino inicial padrão de cada tarefa no modal de replanejamento:
+ * - tarefas atrasadas de dias anteriores: 'today' ("Hoje");
+ * - tarefas abertas de hoje (noite): 'tomorrow' ("Amanhã").
+ */
+export function defaultReplanDestinations(plan: ReplanPlan): Record<string, ReplanDestination> {
+  const initial: Record<string, ReplanDestination> = {};
+  for (const task of plan.overdueTasks) {
+    initial[task.id] = 'today';
+  }
+  for (const task of plan.todayOpenTasks) {
+    initial[task.id] = 'tomorrow';
+  }
+  return initial;
+}
+
+/**
  * Aplica movimentações de prazo às tarefas de forma imutável:
  * - atualiza `dueDate` conforme destino ('today' | 'tomorrow' | 'none');
  * - remove `dueTime` sempre que o dia muda (ou quando o prazo é removido);

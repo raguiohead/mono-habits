@@ -1,7 +1,5 @@
 import React, { useState } from 'react';
 import {
-  Plus,
-  Minus,
   Check,
   Trash2,
   ChevronDown,
@@ -15,14 +13,12 @@ import { useSettings, useDiscreet } from '@/context/SettingsContext';
 import {
   formatTaskDue,
   isTaskOverdue,
-  taskProgress,
-  MIN_TASK_POMOS,
-  MAX_TASK_POMOS,
-  DEFAULT_TASK_POMOS
+  taskProgress
 } from '@/lib/tasks';
 import { ModalShell } from './ModalShell';
 import { QuickTaskInput } from './QuickTaskInput';
 import { TaskRow } from './TaskRow';
+import { TaskEditModal } from './TaskEditModal';
 import { type PomoTask } from '@/types/habit';
 import { formatFractionUnit } from '@/lib/pluralize';
 
@@ -61,38 +57,10 @@ export const PomoTasks: React.FC<PomoTasksProps> = ({
 
   // Modais de edição e exclusão
   const [editingTask, setEditingTask] = useState<PomoTask | null>(null);
-  const [editTitle, setEditTitle] = useState('');
-  const [editPomos, setEditPomos] = useState(DEFAULT_TASK_POMOS);
-  const [editNotes, setEditNotes] = useState('');
-  const [editDueDate, setEditDueDate] = useState('');
-  const [editDueTime, setEditDueTime] = useState('');
-
   const [taskToDelete, setTaskToDelete] = useState<PomoTask | null>(null);
 
   const displayTaskTitle = (task: PomoTask) =>
     isDiscreet ? '••••• (Tarefa)' : task.title;
-
-  const handleOpenEdit = (task: PomoTask) => {
-    setEditingTask(task);
-    setEditTitle(task.title);
-    setEditPomos(task.estimatedPomos);
-    setEditNotes(task.notes || '');
-    setEditDueDate(task.dueDate || '');
-    setEditDueTime(task.dueTime || '');
-  };
-
-  const handleSaveEdit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!editingTask || !editTitle.trim()) return;
-    await updateTask(editingTask.id, {
-      title: editTitle.trim(),
-      estimatedPomos: editPomos,
-      notes: editNotes.trim(),
-      dueDate: editDueDate || undefined,
-      dueTime: editDueDate && editDueTime ? editDueTime : undefined
-    });
-    setEditingTask(null);
-  };
 
   const handleMove = async (index: number, direction: 'up' | 'down') => {
     const targetIndex = direction === 'up' ? index - 1 : index + 1;
@@ -179,7 +147,7 @@ export const PomoTasks: React.FC<PomoTasksProps> = ({
                 onToggleDone={() => toggleTaskDone(task.id)}
                 onMoveUp={() => handleMove(idx, 'up')}
                 onMoveDown={() => handleMove(idx, 'down')}
-                onEdit={() => handleOpenEdit(task)}
+                onEdit={() => setEditingTask(task)}
                 onDelete={() => setTaskToDelete(task)}
                 compact={compact}
               />
@@ -209,23 +177,25 @@ export const PomoTasks: React.FC<PomoTasksProps> = ({
                     key={task.id}
                     className="p-3 sm:px-4 flex items-center justify-between gap-3 text-xs opacity-75 hover:opacity-100 transition-opacity"
                   >
-                    <div className="flex items-center gap-3 min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5 min-w-0 flex-1">
                       <button
                         type="button"
                         onClick={() => toggleTaskDone(task.id)}
                         role="checkbox"
                         aria-checked={true}
                         aria-label={`Reabrir tarefa "${displayTaskTitle(task)}"`}
-                        className="w-5 h-5 rounded-md bg-zinc-950 text-zinc-50 dark:bg-zinc-50 dark:text-zinc-950 flex items-center justify-center shrink-0"
+                        className="w-11 h-11 -ml-2 -my-2 rounded-xl flex items-center justify-center shrink-0"
                       >
-                        <Check className="w-3.5 h-3.5" />
+                        <span className="w-5 h-5 rounded-md bg-zinc-950 text-zinc-50 dark:bg-zinc-50 dark:text-zinc-950 flex items-center justify-center">
+                          <Check className="w-3.5 h-3.5" />
+                        </span>
                       </button>
                       <span className="text-sm line-through text-zinc-500 dark:text-zinc-400 truncate">
                         {displayTaskTitle(task)}
                       </span>
                     </div>
 
-                    <div className="flex items-center gap-3 shrink-0">
+                    <div className="flex items-center gap-2 shrink-0">
                       <span className="font-mono text-[11px] text-zinc-500 dark:text-zinc-400 tabular-nums">
                         {formatFractionUnit(prog.done, prog.target, 'pomo', 'pomos')}
                       </span>
@@ -233,9 +203,9 @@ export const PomoTasks: React.FC<PomoTasksProps> = ({
                         type="button"
                         onClick={() => setTaskToDelete(task)}
                         aria-label="Excluir tarefa concluída"
-                        className="w-7 h-7 rounded-lg flex items-center justify-center text-zinc-400 hover:text-red-500 transition-colors"
+                        className="w-11 h-11 -mr-2 -my-2 rounded-xl flex items-center justify-center text-zinc-400 hover:text-red-500 transition-colors"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
+                        <Trash2 className="w-4 h-4" />
                       </button>
                     </div>
                   </li>
@@ -248,127 +218,11 @@ export const PomoTasks: React.FC<PomoTasksProps> = ({
 
       {/* Modal de Edição de Tarefa */}
       {editingTask && (
-        <ModalShell labelledBy="edit-task-title" onClose={() => setEditingTask(null)}>
-          <form onSubmit={handleSaveEdit} className="space-y-4">
-            <h3 id="edit-task-title" className="text-sm font-semibold tracking-tight">
-              Editar Tarefa
-            </h3>
-
-            <div className="space-y-3">
-              <div>
-                <label className="block text-xs font-mono uppercase tracking-wider text-zinc-600 dark:text-zinc-400 mb-1">
-                  Título
-                </label>
-                <input
-                  type="text"
-                  required
-                  maxLength={200}
-                  value={editTitle}
-                  onChange={(e) => setEditTitle(e.target.value)}
-                  className="w-full min-h-[44px] px-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-base sm:text-sm focus:outline-none focus:border-zinc-950 dark:focus:border-zinc-50"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-2.5">
-                <div>
-                  <label
-                    htmlFor="edit-task-due-date"
-                    className="block text-xs font-mono uppercase tracking-wider text-zinc-600 dark:text-zinc-400 mb-1"
-                  >
-                    Data (opcional)
-                  </label>
-                  <input
-                    id="edit-task-due-date"
-                    type="date"
-                    value={editDueDate}
-                    onChange={(e) => {
-                      const next = e.target.value;
-                      setEditDueDate(next);
-                      if (!next) setEditDueTime('');
-                    }}
-                    className="w-full min-h-[44px] px-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-base sm:text-sm font-mono focus:outline-none focus:border-zinc-950 dark:focus:border-zinc-50"
-                  />
-                </div>
-                <div>
-                  <label
-                    htmlFor="edit-task-due-time"
-                    className="block text-xs font-mono uppercase tracking-wider text-zinc-600 dark:text-zinc-400 mb-1"
-                  >
-                    Horário
-                  </label>
-                  <input
-                    id="edit-task-due-time"
-                    type="time"
-                    value={editDueTime}
-                    disabled={!editDueDate}
-                    onChange={(e) => setEditDueTime(e.target.value)}
-                    className="w-full min-h-[44px] px-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-base sm:text-sm font-mono focus:outline-none focus:border-zinc-950 dark:focus:border-zinc-50 disabled:opacity-40"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-mono uppercase tracking-wider text-zinc-600 dark:text-zinc-400 mb-1">
-                  Estimativa de foco
-                </label>
-                <div className="flex items-center gap-3">
-                  <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900">
-                    <button
-                      type="button"
-                      onClick={() => setEditPomos((p) => Math.max(MIN_TASK_POMOS, p - 1))}
-                      disabled={editPomos <= MIN_TASK_POMOS}
-                      className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-zinc-200 dark:hover:bg-zinc-800 disabled:opacity-30"
-                    >
-                      <Minus className="w-4 h-4" />
-                    </button>
-                    <span className="font-mono text-sm font-semibold tabular-nums px-2">
-                      {editPomos} {editPomos === 1 ? 'pomo' : 'pomos'}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setEditPomos((p) => Math.min(MAX_TASK_POMOS, p + 1))}
-                      disabled={editPomos >= MAX_TASK_POMOS}
-                      className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-zinc-200 dark:hover:bg-zinc-800 disabled:opacity-30"
-                    >
-                      <Plus className="w-4 h-4" />
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-mono uppercase tracking-wider text-zinc-600 dark:text-zinc-400 mb-1">
-                  Anotações (opcional)
-                </label>
-                <textarea
-                  value={editNotes}
-                  onChange={(e) => setEditNotes(e.target.value)}
-                  maxLength={1000}
-                  rows={3}
-                  placeholder="Detalhes ou passos desta tarefa..."
-                  className="w-full p-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-sm focus:outline-none focus:border-zinc-950 dark:focus:border-zinc-50 resize-none"
-                />
-              </div>
-            </div>
-
-            <div className="flex items-center justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setEditingTask(null)}
-                className="min-h-[44px] px-4 py-2 rounded-xl text-xs font-medium border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
-              >
-                Cancelar
-              </button>
-              <button
-                type="submit"
-                disabled={!editTitle.trim()}
-                className="min-h-[44px] px-4 py-2 rounded-xl text-xs font-medium bg-zinc-950 text-zinc-50 dark:bg-zinc-50 dark:text-zinc-950 hover:bg-zinc-800 dark:hover:bg-zinc-200 transition-colors disabled:opacity-40"
-              >
-                Salvar Alterações
-              </button>
-            </div>
-          </form>
-        </ModalShell>
+        <TaskEditModal
+          task={editingTask}
+          onClose={() => setEditingTask(null)}
+          onSave={updateTask}
+        />
       )}
 
       {/* Modal de Exclusão */}

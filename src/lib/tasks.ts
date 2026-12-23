@@ -150,6 +150,14 @@ export function getLinkableTasks(tasks: PomoTask[]): PomoTask[] {
   return sortActiveTasks(tasks.filter((t) => !t.done && !t.deleted));
 }
 
+/** Retorna tarefas ativas atrasadas ou com prazo para hoje, ordenadas por prioridade. */
+export function getTodayAndOverdueTasks(tasks: PomoTask[], now: Date = new Date()): PomoTask[] {
+  const todayKey = toDateKey(now);
+  return sortActiveTasks(
+    tasks.filter((t) => !t.done && !t.deleted && isValidTaskDate(t.dueDate) && t.dueDate <= todayKey)
+  );
+}
+
 /**
  * Valida e normaliza dados brutos de uma tarefa (vindos do storage local ou Firestore).
  * Retorna null se dados essenciais forem inválidos.
