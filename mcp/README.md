@@ -10,7 +10,7 @@ Servidor **MCP local (stdio)** para conectar o seu agente de IA (Claude Code, Cl
 
 ## Requisitos
 
-- **Node.js 20 ou superior**
+- **Node.js 24.12 ou superior** (exigência do Firebase 13)
 - Conta Google conectada ao **MONO // HABITS** (os dados ficam sincronizados na nuvem)
 - Variável de ambiente `MONO_HABITS_OAUTH_CLIENT_SECRET`, enquanto o secret padrão do cliente OAuth não estiver embutido no pacote (o client ID já está).
 

@@ -28,7 +28,7 @@ await esbuild.build({
   entryPoints: [path.join(__dirname, 'src/cli.ts')],
   bundle: true,
   platform: 'node',
-  target: 'node20',
+  target: 'node24',
   format: 'esm',
   outfile: path.join(__dirname, 'dist/cli.js'),
   plugins: [aliasPlugin],
