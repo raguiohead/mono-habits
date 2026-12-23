@@ -20,6 +20,13 @@ export interface GlossaryItem {
 
 export const FAQ: FaqItem[] = [
   {
+    id: 'detalhes-habito',
+    category: 'habitos',
+    question: 'Como ver os detalhes ou editar um hábito?',
+    answer:
+      'Toque no cartão do hábito no Foco, na visão Dia ou na aba Hábitos para abrir o resumo com ofensiva, marcos, agenda e ações de editar, ocultar, arquivar ou excluir. Para marcar o dia rápido, toque direto no quadrado ao lado do nome.'
+  },
+  {
     id: 'ofensiva',
     category: 'habitos',
     question: 'Como funciona a ofensiva?',
