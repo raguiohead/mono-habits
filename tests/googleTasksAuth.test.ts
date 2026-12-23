@@ -25,6 +25,9 @@ import {
   hasValidGoogleToken,
   hasValidTasksToken,
   hasValidCalendarToken,
+  hasCalendarScopes,
+  formatPartialCalendarConsentMessage,
+  canSyncCalendarInBackground,
   clearGoogleToken,
   clearTasksToken,
   clearCalendarToken,
@@ -32,6 +35,9 @@ import {
   formatGoogleCalendarError,
   canSyncInBackground,
   TASKS_SCOPE,
+  CALENDAR_LIST_READONLY_SCOPE,
+  CALENDAR_EVENTS_READONLY_SCOPE,
+  CALENDAR_SCOPES,
   CALENDAR_READONLY_SCOPE
 } from '@/lib/googleTasksAuth';
 
@@ -213,7 +219,7 @@ describe('getGoogleToken com cache isolado por escopo', () => {
     expect(mockAuthorize).toHaveBeenNthCalledWith(1, { interactive: false });
     expect(mockAuthorize).toHaveBeenNthCalledWith(2, {
       interactive: true,
-      scopes: [CALENDAR_READONLY_SCOPE]
+      scopes: [...CALENDAR_SCOPES].sort()
     });
 
     // Reutiliza o cache correto para cada escopo
@@ -273,7 +279,7 @@ describe('getGoogleToken com cache isolado por escopo', () => {
 
     expect(tTasks).toBe('web-tasks-token');
     expect(tCal).toBe('web-cal-token');
-    expect(requestedScopes).toEqual([TASKS_SCOPE, CALENDAR_READONLY_SCOPE]);
+    expect(requestedScopes).toEqual([TASKS_SCOPE, [...CALENDAR_SCOPES].sort().join(' ')]);
     expect(await getTasksToken({ interactive: false })).toBe('web-tasks-token');
     expect(await getCalendarToken({ interactive: false })).toBe('web-cal-token');
   });
@@ -283,5 +289,120 @@ describe('getGoogleToken com cache isolado por escopo', () => {
     expect(formatGoogleCalendarError(new Error('Erro (403) SERVICE_DISABLED'))).toMatch(/Google Agenda está desativada/i);
     expect(formatGoogleCalendarError(new Error('access_denied'))).toMatch(/Permissão para ler o Google Agenda/i);
     expect(formatGoogleCalendarError(new Error('Failed to fetch'))).toMatch(/Sem conexão/i);
+  });
+
+  it('hasCalendarScopes aceita os dois escopos estreitos e o legado calendar.readonly como equivalente', () => {
+    expect(hasCalendarScopes([CALENDAR_LIST_READONLY_SCOPE, CALENDAR_EVENTS_READONLY_SCOPE])).toEqual({
+      ok: true,
+      calendarList: true,
+      events: true,
+      legacy: false
+    });
+    expect(hasCalendarScopes([CALENDAR_READONLY_SCOPE])).toEqual({
+      ok: true,
+      calendarList: true,
+      events: true,
+      legacy: true
+    });
+    expect(hasCalendarScopes([CALENDAR_LIST_READONLY_SCOPE])).toEqual({
+      ok: false,
+      calendarList: true,
+      events: false,
+      legacy: false
+    });
+    expect(hasCalendarScopes([CALENDAR_EVENTS_READONLY_SCOPE])).toEqual({
+      ok: false,
+      calendarList: false,
+      events: true,
+      legacy: false
+    });
+    expect(hasCalendarScopes([])).toEqual({
+      ok: false,
+      calendarList: false,
+      events: false,
+      legacy: false
+    });
+  });
+
+  it('trata consentimento parcial na web com erro claro e sem gravar token no cache', async () => {
+    vi.spyOn(Capacitor, 'isNativePlatform').mockReturnValue(false);
+    (globalThis as any).google = {
+      accounts: {
+        oauth2: {
+          initTokenClient: vi.fn().mockImplementation((config) => ({
+            requestAccessToken: () => {
+              config.callback({
+                access_token: 'partial-token',
+                expires_in: 3600,
+                scope: CALENDAR_EVENTS_READONLY_SCOPE
+              });
+            }
+          }))
+        }
+      }
+    };
+
+    let caught: unknown;
+    try {
+      await getCalendarToken({ interactive: true });
+    } catch (err) {
+      caught = err;
+    }
+
+    expect(classifyGoogleTasksError(caught)).toBe('partial_consent');
+    expect(formatGoogleCalendarError(caught)).toBe(
+      formatPartialCalendarConsentMessage({ calendarList: false, events: true })
+    );
+    expect(hasValidCalendarToken()).toBe(false);
+  });
+
+  it('trata consentimento parcial no Android com erro claro e sem gravar token no cache', async () => {
+    vi.spyOn(Capacitor, 'isNativePlatform').mockReturnValue(true);
+    mockAuthorize.mockResolvedValueOnce({
+      accessToken: 'partial-native-token',
+      grantedScopes: [CALENDAR_LIST_READONLY_SCOPE]
+    });
+
+    let caught: unknown;
+    try {
+      await getCalendarToken({ interactive: true });
+    } catch (err) {
+      caught = err;
+    }
+
+    expect(classifyGoogleTasksError(caught)).toBe('partial_consent');
+    expect(formatGoogleCalendarError(caught)).toBe(
+      formatPartialCalendarConsentMessage({ calendarList: true, events: false })
+    );
+    expect(hasValidCalendarToken()).toBe(false);
+  });
+
+  it('aceita token legado calendar.readonly como equivalente sem pedir novo consentimento', async () => {
+    vi.spyOn(Capacitor, 'isNativePlatform').mockReturnValue(false);
+    (globalThis as any).google = {
+      accounts: {
+        oauth2: {
+          initTokenClient: vi.fn().mockImplementation((config) => ({
+            requestAccessToken: () => {
+              config.callback({
+                access_token: 'legacy-cal-token',
+                expires_in: 3600,
+                scope: CALENDAR_READONLY_SCOPE
+              });
+            }
+          }))
+        }
+      }
+    };
+
+    const token = await getCalendarToken({ interactive: true });
+    expect(token).toBe('legacy-cal-token');
+    expect(hasValidCalendarToken()).toBe(true);
+    expect(canSyncCalendarInBackground()).toBe(true);
+    // Reutiliza o cache legado na chamada seguinte com os escopos estreitos
+    expect(await getCalendarToken({ interactive: false })).toBe('legacy-cal-token');
+
+    clearCalendarToken();
+    expect(hasValidCalendarToken()).toBe(false);
   });
 });

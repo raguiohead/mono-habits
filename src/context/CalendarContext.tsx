@@ -2,8 +2,7 @@ import React, { createContext, useContext, useState, useEffect, useCallback, use
 import { useHabits } from '@/context/HabitsContext';
 import { toDateKey } from '@/lib/dateUtils';
 import {
-  CALENDAR_READONLY_SCOPE,
-  canSyncGoogleInBackground,
+  canSyncCalendarInBackground,
   clearCalendarToken,
   classifyGoogleTasksError,
   formatGoogleCalendarError,
@@ -202,7 +201,7 @@ export const CalendarProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
 
       const interactive = opts?.interactive ?? false;
-      if (!interactive && !canSyncGoogleInBackground([CALENDAR_READONLY_SCOPE])) {
+      if (!interactive && !canSyncCalendarInBackground()) {
         setNeedsAuth(true);
         return false;
       }

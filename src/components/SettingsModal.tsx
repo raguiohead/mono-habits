@@ -55,6 +55,7 @@ import { LockSettings } from './LockSettings';
 import { GoogleTasksSettingsSection } from './GoogleTasksSettingsSection';
 import { GoogleCalendarSettingsSection } from './GoogleCalendarSettingsSection';
 import { PrivacyContent } from './PrivacyPolicy';
+import { AboutLink } from './AboutLink';
 import { HelpView } from './HelpView';
 import { isPushConfigured, isPushSupported, enablePush, disablePush } from '@/lib/pushClient';
 import { PUSH_FAILURE_MESSAGE } from '@/lib/push';
@@ -871,6 +872,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
             </span>
             <span aria-hidden="true">›</span>
           </button>
+          <p className="pt-1 text-center text-[11px] text-zinc-600 dark:text-zinc-400">
+            <AboutLink className="inline-flex items-center min-h-[44px] px-2 underline underline-offset-2 hover:text-zinc-950 dark:hover:text-zinc-50">
+              Sobre o MONO // HABITS
+            </AboutLink>
+          </p>
           {Capacitor.isNativePlatform() && (
             <div className="flex items-center justify-between gap-3 pt-1">
               <span className="text-xs font-mono text-zinc-600 dark:text-zinc-400">Versão {__APP_VERSION__}</span>
