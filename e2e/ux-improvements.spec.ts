@@ -8,7 +8,8 @@ test.describe('Melhorias de UX 2.0', () => {
     await page.keyboard.press('n');
     const dialog = page.getByRole('dialog');
     await expect(dialog).toBeVisible();
-    await expect(dialog.getByText('Nova tarefa')).toBeVisible();
+    await expect(dialog.getByRole('heading', { name: 'Criar' })).toBeVisible();
+    await expect(dialog.getByRole('button', { name: /Tarefa/ })).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(dialog).not.toBeVisible();
 
@@ -84,7 +85,7 @@ test.describe('Melhorias de UX 2.0', () => {
     await expect(dialog).not.toBeVisible();
 
     // Editar hábito com descrição abre Mais opções automaticamente
-    await page.getByRole('button', { name: /Ler à noite/i }).first().click();
+    await page.getByRole('button', { name: 'Ver detalhes de Ler à noite' }).first().click();
     const detail = page.getByRole('dialog');
     await detail.getByRole('button', { name: 'Editar' }).click();
     const editDialog = page.getByRole('dialog', { name: 'Editar Hábito' });
