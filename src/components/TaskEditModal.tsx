@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Minus, Plus } from 'lucide-react';
+import { Minus, Plus, X } from 'lucide-react';
 import { ModalShell } from './ModalShell';
 import { DEFAULT_TASK_POMOS, MAX_TASK_POMOS, MIN_TASK_POMOS } from '@/lib/tasks';
 import { type PomoTask } from '@/types/habit';
@@ -49,16 +49,30 @@ export const TaskEditModal: React.FC<TaskEditModalProps> = ({ task, onClose, onS
   return (
     <ModalShell labelledBy="edit-task-title" onClose={onClose}>
       <form onSubmit={handleSubmit} className="space-y-4">
-        <h3 id="edit-task-title" className="text-sm font-semibold tracking-tight">
-          Editar Tarefa
-        </h3>
+        <div className="flex items-center justify-between pb-3 border-b border-zinc-200/80 dark:border-zinc-800">
+          <h3 id="edit-task-title" className="text-base font-semibold tracking-tight">
+            Editar Tarefa
+          </h3>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Fechar"
+            className="w-11 h-11 -mr-2 flex items-center justify-center rounded-xl text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-50 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950 dark:focus-visible:ring-zinc-50"
+          >
+            <X className="w-4 h-4" aria-hidden="true" />
+          </button>
+        </div>
 
         <div className="space-y-3">
           <div>
-            <label className="block text-xs font-mono uppercase tracking-wider text-zinc-600 dark:text-zinc-400 mb-1">
+            <label
+              htmlFor="edit-task-title-input"
+              className="block text-xs font-mono uppercase tracking-wider text-zinc-600 dark:text-zinc-400 mb-1"
+            >
               Título
             </label>
             <input
+              id="edit-task-title-input"
               type="text"
               required
               maxLength={200}
@@ -107,39 +121,48 @@ export const TaskEditModal: React.FC<TaskEditModalProps> = ({ task, onClose, onS
           </div>
 
           <div>
-            <label className="block text-xs font-mono uppercase tracking-wider text-zinc-600 dark:text-zinc-400 mb-1">
+            <span
+              id="edit-task-pomos-label"
+              className="block text-xs font-mono uppercase tracking-wider text-zinc-600 dark:text-zinc-400 mb-1"
+            >
               Estimativa de foco
-            </label>
-            <div className="flex items-center gap-3">
-              <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900">
+            </span>
+            <div className="flex items-center gap-3" role="group" aria-labelledby="edit-task-pomos-label">
+              <div className="flex items-center gap-2 px-2 py-1 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900">
                 <button
                   type="button"
+                  aria-label="Diminuir pomos"
                   onClick={() => setEditPomos((p) => Math.max(MIN_TASK_POMOS, p - 1))}
                   disabled={editPomos <= MIN_TASK_POMOS}
-                  className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-zinc-200 dark:hover:bg-zinc-800 disabled:opacity-30"
+                  className="w-11 h-11 rounded-lg flex items-center justify-center hover:bg-zinc-200 dark:hover:bg-zinc-800 disabled:opacity-30"
                 >
-                  <Minus className="w-4 h-4" />
+                  <Minus className="w-4 h-4" aria-hidden="true" />
                 </button>
-                <span className="font-mono text-sm font-semibold tabular-nums px-2">
+                <span className="font-mono text-sm font-semibold tabular-nums px-2" aria-live="polite">
                   {editPomos} {editPomos === 1 ? 'pomo' : 'pomos'}
                 </span>
                 <button
                   type="button"
+                  aria-label="Aumentar pomos"
                   onClick={() => setEditPomos((p) => Math.min(MAX_TASK_POMOS, p + 1))}
                   disabled={editPomos >= MAX_TASK_POMOS}
-                  className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-zinc-200 dark:hover:bg-zinc-800 disabled:opacity-30"
+                  className="w-11 h-11 rounded-lg flex items-center justify-center hover:bg-zinc-200 dark:hover:bg-zinc-800 disabled:opacity-30"
                 >
-                  <Plus className="w-4 h-4" />
+                  <Plus className="w-4 h-4" aria-hidden="true" />
                 </button>
               </div>
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-mono uppercase tracking-wider text-zinc-600 dark:text-zinc-400 mb-1">
+            <label
+              htmlFor="edit-task-notes"
+              className="block text-xs font-mono uppercase tracking-wider text-zinc-600 dark:text-zinc-400 mb-1"
+            >
               Anotações (opcional)
             </label>
             <textarea
+              id="edit-task-notes"
               value={editNotes}
               onChange={(e) => setEditNotes(e.target.value)}
               maxLength={1000}

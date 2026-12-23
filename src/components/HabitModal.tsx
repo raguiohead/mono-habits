@@ -678,41 +678,45 @@ export const HabitModal: React.FC<HabitModalProps> = ({
           </div>
 
           {/* Modo Discreto (Ocultar Nome do Hábito) */}
-          <div
+          <button
+            type="button"
+            role="switch"
+            aria-checked={hideTitle}
             onClick={() => setHideTitle(!hideTitle)}
-            className={`flex items-center justify-between p-3 rounded-2xl border cursor-pointer transition-colors ${
+            className={`w-full min-h-[44px] flex items-center justify-between gap-3 p-3 rounded-2xl border text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950 dark:focus-visible:ring-zinc-50 ${
               hideTitle
                 ? 'bg-zinc-100 dark:bg-zinc-900 border-zinc-400 dark:border-zinc-700'
                 : 'bg-zinc-50 dark:bg-zinc-900/40 border-zinc-200 dark:border-zinc-800 hover:border-zinc-300'
             }`}
           >
-            <div className="flex items-center gap-2.5">
+            <span className="flex items-center gap-2.5 min-w-0">
               {hideTitle ? (
-                <EyeOff className="w-4 h-4 shrink-0 text-zinc-900 dark:text-zinc-100" />
+                <EyeOff className="w-4 h-4 shrink-0 text-zinc-900 dark:text-zinc-100" aria-hidden="true" />
               ) : (
-                <Eye className="w-4 h-4 shrink-0 opacity-60" />
+                <Eye className="w-4 h-4 shrink-0 opacity-60" aria-hidden="true" />
               )}
-              <div>
-                <p className="font-medium text-xs">Modo Discreto (Ocultar Nome)</p>
-                <p className="text-[11px] text-zinc-600 dark:text-zinc-400 mt-0.5">
+              <span className="min-w-0">
+                <span className="block font-medium text-xs">Modo Discreto (Ocultar Nome)</span>
+                <span className="block text-[11px] text-zinc-600 dark:text-zinc-400 mt-0.5">
                   Exibe apenas o ícone e a tag na fita diária para privacidade visual
-                </p>
-              </div>
-            </div>
-            <div
+                </span>
+              </span>
+            </span>
+            <span
+              aria-hidden="true"
               className={`w-9 h-5 rounded-full p-0.5 transition-colors shrink-0 ${
                 hideTitle ? 'bg-zinc-950 dark:bg-zinc-50' : 'bg-zinc-300 dark:bg-zinc-700'
               }`}
             >
-              <div
-                className={`w-4 h-4 rounded-full transition-transform ${
+              <span
+                className={`block w-4 h-4 rounded-full transition-transform ${
                   hideTitle
                     ? 'translate-x-4 bg-white dark:bg-zinc-950'
                     : 'translate-x-0 bg-white'
                 }`}
               />
-            </div>
-          </div>
+            </span>
+          </button>
 
           {/* Destaque no layout bento */}
           <div className="space-y-1.5">
