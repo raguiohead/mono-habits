@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Capacitor } from '@capacitor/core';
 import {
   X,
@@ -162,8 +162,10 @@ const CategoryRow: React.FC<{
   title: string;
   summary: string;
   onClick: () => void;
-}> = ({ icon, title, summary, onClick }) => (
+  buttonRef?: React.Ref<HTMLButtonElement>;
+}> = ({ icon, title, summary, onClick, buttonRef }) => (
   <button
+    ref={buttonRef}
     type="button"
     onClick={onClick}
     className="w-full min-h-[56px] flex items-center gap-3 px-3 py-2.5 text-left hover:bg-zinc-100 dark:hover:bg-zinc-800/70 transition-colors"
@@ -180,15 +182,23 @@ const CategoryRow: React.FC<{
 );
 
 /** Cabeçalho das subtelas: voltar, título e fechar */
-const SubHeader: React.FC<{ id: string; title: string; onBack: () => void; onClose: () => void; backLabel?: string }> = ({
+const SubHeader: React.FC<{
+  id: string;
+  title: string;
+  onBack: () => void;
+  onClose: () => void;
+  backLabel?: string;
+  backButtonRef?: React.Ref<HTMLButtonElement>;
+}> = ({
   id,
   title,
   onBack,
   onClose,
-  backLabel = 'Voltar às configurações'
+  backLabel = 'Voltar às configurações',
+  backButtonRef
 }) => (
   <div className="flex items-center gap-2 pb-3 mb-4 border-b border-zinc-200/80 dark:border-zinc-800">
-    <button type="button" onClick={onBack} className="w-11 h-11 -ml-2 flex items-center justify-center rounded-xl hover:bg-zinc-100 dark:hover:bg-zinc-800" aria-label={backLabel}>
+    <button ref={backButtonRef} type="button" onClick={onBack} className="w-11 h-11 -ml-2 flex items-center justify-center rounded-xl hover:bg-zinc-100 dark:hover:bg-zinc-800" aria-label={backLabel}>
       <ArrowLeft className="w-4 h-4" />
     </button>
     <h3 id={id} className="text-sm font-semibold tracking-tight flex-1">{title}</h3>
@@ -209,6 +219,29 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [permission, setPermission] = useState(getPermission());
   const [exactAlarmGranted, setExactAlarmGranted] = useState<boolean>(true);
+  const prevViewRef = useRef<SettingsView>('main');
+  const backButtonRef = useRef<HTMLButtonElement>(null);
+  const triggerRefs = useRef<Partial<Record<SettingsView, HTMLButtonElement | null>>>({});
+
+  const setTriggerRef = (target: SettingsView) => (el: HTMLButtonElement | null) => {
+    triggerRefs.current[target] = el;
+  };
+
+  useEffect(() => {
+    if (!isOpen) {
+      prevViewRef.current = 'main';
+      return;
+    }
+    const prev = prevViewRef.current;
+    prevViewRef.current = view;
+    if (prev === view) return;
+
+    if (view === 'main' || (view === 'about' && (prev === 'help' || prev === 'policy'))) {
+      triggerRefs.current[prev]?.focus();
+      return;
+    }
+    backButtonRef.current?.focus();
+  }, [isOpen, view]);
 
   useEffect(() => {
     if (!isOpen || !Capacitor.isNativePlatform()) return;
@@ -357,8 +390,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
 
   if (view === 'help') {
     return (
-      <ModalShell labelledBy="help-title" onClose={close} widthClass="sm:max-w-lg">
-        <SubHeader id="help-title" title="Perguntas e glossário" onBack={back} onClose={close} backLabel="Voltar para Ajuda e sobre" />
+      <ModalShell labelledBy="help-title" onClose={close} onBack={back} widthClass="sm:max-w-lg">
+        <SubHeader id="help-title" title="Perguntas e glossário" onBack={back} onClose={close} backLabel="Voltar para Ajuda e sobre" backButtonRef={backButtonRef} />
         <HelpView />
       </ModalShell>
     );
@@ -366,8 +399,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
 
   if (view === 'policy') {
     return (
-      <ModalShell labelledBy="policy-title" onClose={close} widthClass="sm:max-w-lg">
-        <SubHeader id="policy-title" title="Política de Privacidade" onBack={back} onClose={close} backLabel="Voltar para Ajuda e sobre" />
+      <ModalShell labelledBy="policy-title" onClose={close} onBack={back} widthClass="sm:max-w-lg">
+        <SubHeader id="policy-title" title="Política de Privacidade" onBack={back} onClose={close} backLabel="Voltar para Ajuda e sobre" backButtonRef={backButtonRef} />
         <PrivacyContent />
         <p className="pt-4 text-[11px] text-zinc-600 dark:text-zinc-400">
           Link público: <a href="/privacidade" className="underline">/privacidade</a>
@@ -378,8 +411,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
 
   if (view === 'account') {
     return (
-      <ModalShell labelledBy="account-title" onClose={close}>
-        <SubHeader id="account-title" title="Conta e sincronização" onBack={back} onClose={close} />
+      <ModalShell labelledBy="account-title" onClose={close} onBack={back}>
+        <SubHeader id="account-title" title="Conta e sincronização" onBack={back} onClose={close} backButtonRef={backButtonRef} />
         <section className={CARD}>
           {isGoogle && user && (
             <div className="flex items-center gap-3">
@@ -433,8 +466,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
 
   if (view === 'notifications') {
     return (
-      <ModalShell labelledBy="notifications-title" onClose={close}>
-        <SubHeader id="notifications-title" title="Notificações" onBack={back} onClose={close} />
+      <ModalShell labelledBy="notifications-title" onClose={close} onBack={back}>
+        <SubHeader id="notifications-title" title="Notificações" onBack={back} onClose={close} backButtonRef={backButtonRef} />
         <div className="space-y-4">
           <section className={CARD}>
             <SectionTitle icon={<Bell className="w-3.5 h-3.5" />}>Lembretes</SectionTitle>
@@ -570,8 +603,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
 
   if (view === 'privacy') {
     return (
-      <ModalShell labelledBy="privacy-title" onClose={close}>
-        <SubHeader id="privacy-title" title="Privacidade e bloqueio" onBack={back} onClose={close} />
+      <ModalShell labelledBy="privacy-title" onClose={close} onBack={back}>
+        <SubHeader id="privacy-title" title="Privacidade e bloqueio" onBack={back} onClose={close} backButtonRef={backButtonRef} />
         <div className="space-y-4">
           <LockSettings />
 
@@ -639,8 +672,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
 
   if (view === 'appearance') {
     return (
-      <ModalShell labelledBy="appearance-title" onClose={close}>
-        <SubHeader id="appearance-title" title="Aparência e acessibilidade" onBack={back} onClose={close} />
+      <ModalShell labelledBy="appearance-title" onClose={close} onBack={back}>
+        <SubHeader id="appearance-title" title="Aparência e acessibilidade" onBack={back} onClose={close} backButtonRef={backButtonRef} />
         <div className="space-y-4">
           <section className={CARD}>
             <SectionTitle icon={<LayoutGrid className="w-3.5 h-3.5" />}>Layout</SectionTitle>
@@ -717,8 +750,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
 
   if (view === 'habits') {
     return (
-      <ModalShell labelledBy="habits-title" onClose={close}>
-        <SubHeader id="habits-title" title="Hábitos e ofensiva" onBack={back} onClose={close} />
+      <ModalShell labelledBy="habits-title" onClose={close} onBack={back}>
+        <SubHeader id="habits-title" title="Hábitos e ofensiva" onBack={back} onClose={close} backButtonRef={backButtonRef} />
         <div className="space-y-4">
           <section className={CARD}>
             <SectionTitle icon={<Flame className="w-3.5 h-3.5" />}>Ofensiva</SectionTitle>
@@ -751,8 +784,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
 
   if (view === 'integrations') {
     return (
-      <ModalShell labelledBy="integrations-title" onClose={close}>
-        <SubHeader id="integrations-title" title="Integrações" onBack={back} onClose={close} />
+      <ModalShell labelledBy="integrations-title" onClose={close} onBack={back}>
+        <SubHeader id="integrations-title" title="Integrações" onBack={back} onClose={close} backButtonRef={backButtonRef} />
         <div className="space-y-4">
           <GoogleTasksSettingsSection />
           <GoogleCalendarSettingsSection />
@@ -763,8 +796,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
 
   if (view === 'data') {
     return (
-      <ModalShell labelledBy="data-title" onClose={close}>
-        <SubHeader id="data-title" title="Dados" onBack={back} onClose={close} />
+      <ModalShell labelledBy="data-title" onClose={close} onBack={back}>
+        <SubHeader id="data-title" title="Dados" onBack={back} onClose={close} backButtonRef={backButtonRef} />
         <div className="space-y-4">
           <section className={CARD}>
             <SectionTitle icon={<Download className="w-3.5 h-3.5" />}>Backup</SectionTitle>
@@ -821,17 +854,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
 
   if (view === 'about') {
     return (
-      <ModalShell labelledBy="about-title" onClose={close}>
-        <SubHeader id="about-title" title="Ajuda e sobre" onBack={back} onClose={close} />
+      <ModalShell labelledBy="about-title" onClose={close} onBack={back}>
+        <SubHeader id="about-title" title="Ajuda e sobre" onBack={back} onClose={close} backButtonRef={backButtonRef} />
         <section className={CARD}>
-          <button type="button" onClick={() => setView('help')} className={`${BTN} w-full justify-between`}>
+          <button ref={setTriggerRef('help')} type="button" onClick={() => setView('help')} className={`${BTN} w-full justify-between`}>
             <span className="flex items-center gap-2">
               <HelpCircle className="w-3.5 h-3.5" />
               Perguntas e glossário
             </span>
             <span aria-hidden="true">›</span>
           </button>
-          <button type="button" onClick={() => setView('policy')} className={`${BTN} w-full justify-between`}>
+          <button ref={setTriggerRef('policy')} type="button" onClick={() => setView('policy')} className={`${BTN} w-full justify-between`}>
             <span className="flex items-center gap-2">
               <FileText className="w-3.5 h-3.5" />
               Política de Privacidade
@@ -893,6 +926,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
 
         {/* Conta */}
         <button
+          ref={setTriggerRef('account')}
           type="button"
           onClick={() => setView('account')}
           className="w-full flex items-center gap-3 p-3 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/60 dark:bg-zinc-900/40 text-left hover:bg-zinc-100 dark:hover:bg-zinc-800/70 transition-colors"
@@ -916,16 +950,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
         </button>
 
         <nav aria-label="Categorias das configurações" className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/60 dark:bg-zinc-900/40 overflow-hidden divide-y divide-zinc-200/70 dark:divide-zinc-800">
-          <CategoryRow icon={<Bell className="w-4 h-4" />} title="Notificações" summary={notificationsSummary} onClick={() => setView('notifications')} />
-          <CategoryRow icon={<Lock className="w-4 h-4" />} title="Privacidade e bloqueio" summary={privacySummary} onClick={() => setView('privacy')} />
-          <CategoryRow icon={<LayoutGrid className="w-4 h-4" />} title="Aparência e acessibilidade" summary={appearanceSummary} onClick={() => setView('appearance')} />
-          <CategoryRow icon={<Flame className="w-4 h-4" />} title="Hábitos e ofensiva" summary={habitsSummary} onClick={() => setView('habits')} />
-          <CategoryRow icon={<Link2 className="w-4 h-4" />} title="Integrações" summary={integrationsSummary} onClick={() => setView('integrations')} />
+          <CategoryRow buttonRef={setTriggerRef('notifications')} icon={<Bell className="w-4 h-4" />} title="Notificações" summary={notificationsSummary} onClick={() => setView('notifications')} />
+          <CategoryRow buttonRef={setTriggerRef('privacy')} icon={<Lock className="w-4 h-4" />} title="Privacidade e bloqueio" summary={privacySummary} onClick={() => setView('privacy')} />
+          <CategoryRow buttonRef={setTriggerRef('appearance')} icon={<LayoutGrid className="w-4 h-4" />} title="Aparência e acessibilidade" summary={appearanceSummary} onClick={() => setView('appearance')} />
+          <CategoryRow buttonRef={setTriggerRef('habits')} icon={<Flame className="w-4 h-4" />} title="Hábitos e ofensiva" summary={habitsSummary} onClick={() => setView('habits')} />
+          <CategoryRow buttonRef={setTriggerRef('integrations')} icon={<Link2 className="w-4 h-4" />} title="Integrações" summary={integrationsSummary} onClick={() => setView('integrations')} />
         </nav>
 
         <nav aria-label="Dados e ajuda" className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/60 dark:bg-zinc-900/40 overflow-hidden divide-y divide-zinc-200/70 dark:divide-zinc-800">
-          <CategoryRow icon={<Database className="w-4 h-4" />} title="Dados" summary="Exportar, apagar ou excluir a conta" onClick={() => setView('data')} />
+          <CategoryRow buttonRef={setTriggerRef('data')} icon={<Database className="w-4 h-4" />} title="Dados" summary="Exportar, apagar ou excluir a conta" onClick={() => setView('data')} />
           <CategoryRow
+            buttonRef={setTriggerRef('about')}
             icon={<HelpCircle className="w-4 h-4" />}
             title="Ajuda e sobre"
             summary={Capacitor.isNativePlatform() ? `Perguntas, privacidade · versão ${__APP_VERSION__}` : 'Perguntas, glossário e política de privacidade'}

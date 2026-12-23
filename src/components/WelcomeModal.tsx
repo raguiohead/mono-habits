@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Calendar, EyeOff, Cloud, Timer } from 'lucide-react';
 import { LogoMark } from './LogoMark';
 import { ModalShell } from './ModalShell';
@@ -18,15 +18,26 @@ const FEATURES = [
 /** Boas-vindas exibidas na primeira abertura (e quando a política muda). Exige aceite para continuar. */
 export const WelcomeModal: React.FC<WelcomeModalProps> = ({ onAccept }) => {
   const [view, setView] = useState<'welcome' | 'privacy'>('welcome');
+  const prevViewRef = useRef<'welcome' | 'privacy'>('welcome');
+  const backButtonRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    const prev = prevViewRef.current;
+    prevViewRef.current = view;
+    if (prev !== view && view === 'privacy') {
+      backButtonRef.current?.focus();
+    }
+  }, [view]);
 
   // Sem fechar por Esc/fundo: o aceite é uma escolha explícita
   const noop = () => {};
 
   if (view === 'privacy') {
     return (
-      <ModalShell labelledBy="welcome-privacy-title" onClose={noop} widthClass="sm:max-w-lg">
+      <ModalShell labelledBy="welcome-privacy-title" onClose={noop} onBack={() => setView('welcome')} widthClass="sm:max-w-lg">
         <div className="flex items-center gap-2 pb-3 mb-4 border-b border-zinc-200/80 dark:border-zinc-800">
           <button
+            ref={backButtonRef}
             type="button"
             onClick={() => setView('welcome')}
             className="w-11 h-11 -ml-2 flex items-center justify-center rounded-xl hover:bg-zinc-100 dark:hover:bg-zinc-800"

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, CheckSquare, Layers, X } from 'lucide-react';
 import { ModalShell } from './ModalShell';
 import { QuickTaskInput } from './QuickTaskInput';
@@ -22,10 +22,24 @@ export const CreateChoiceModal: React.FC<CreateChoiceModalProps> = ({
   onSelectHabit
 }) => {
   const [mode, setMode] = useState<CreateSheetMode>(initialMode);
+  const prevModeRef = useRef<CreateSheetMode>(initialMode);
+  const taskButtonRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     setMode(initialMode);
   }, [initialMode]);
+
+  useEffect(() => {
+    const prev = prevModeRef.current;
+    prevModeRef.current = mode;
+    if (prev === mode) return;
+    if (mode === 'choose') {
+      taskButtonRef.current?.focus();
+    }
+  }, [mode]);
+
+  const canGoBack = mode === 'task' && initialMode === 'choose';
+  const handleBack = canGoBack ? () => setMode('choose') : undefined;
 
   const handleChooseHabit = () => {
     onClose();
@@ -33,14 +47,14 @@ export const CreateChoiceModal: React.FC<CreateChoiceModalProps> = ({
   };
 
   return (
-    <ModalShell labelledBy="create-choice-title" onClose={onClose} widthClass="sm:max-w-md">
+    <ModalShell labelledBy="create-choice-title" onClose={onClose} onBack={handleBack} widthClass="sm:max-w-md">
       <div className="space-y-4">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            {mode === 'task' && initialMode === 'choose' && (
+            {canGoBack && (
               <button
                 type="button"
-                onClick={() => setMode('choose')}
+                onClick={handleBack}
                 aria-label="Voltar para opções de criação"
                 className="w-9 h-9 -ml-2 rounded-xl flex items-center justify-center text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
               >
@@ -64,6 +78,7 @@ export const CreateChoiceModal: React.FC<CreateChoiceModalProps> = ({
         {mode === 'choose' ? (
           <div className="grid grid-cols-1 gap-2.5">
             <button
+              ref={taskButtonRef}
               type="button"
               onClick={() => setMode('task')}
               className="w-full min-h-[60px] p-4 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900/70 hover:border-zinc-950 dark:hover:border-zinc-200 transition-colors flex items-center gap-3.5 text-left"
