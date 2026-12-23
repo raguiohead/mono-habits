@@ -1092,22 +1092,40 @@ export const HabitsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     const nextArchived = !habit.archived;
     const updatedHabit = { ...habit, archived: nextArchived };
 
-    setHabits((prev) => {
-      const next = prev.map((h) => (h.id === habit.id ? updatedHabit : h));
-      saveLocalHabits(next);
-      return next;
-    });
+    const persistArchiveState = async (target: Habit) => {
+      setHabits((prev) => {
+        const next = prev.map((h) => (h.id === target.id ? target : h));
+        saveLocalHabits(next);
+        return next;
+      });
 
-    if (user && db && isFirebaseConfigured) {
-      try {
-        const habitRef = doc(db, 'artifacts', appId, 'users', user.uid, 'habits', habit.id);
-        await setDoc(habitRef, updatedHabit);
-      } catch (err) {
-        console.error('Erro ao arquivar no Firestore:', err);
+      if (user && db && isFirebaseConfigured) {
+        try {
+          const habitRef = doc(db, 'artifacts', appId, 'users', user.uid, 'habits', target.id);
+          await setDoc(habitRef, target);
+        } catch (err) {
+          console.error('Erro ao arquivar no Firestore:', err);
+        }
       }
-    }
+    };
 
-    showToast(nextArchived ? 'Hábito arquivado.' : 'Hábito restaurado.');
+    await persistArchiveState(updatedHabit);
+
+    if (nextArchived) {
+      let undone = false;
+      showToast('Hábito arquivado.', {
+        label: 'Desfazer',
+        onClick: () => {
+          if (undone) return;
+          undone = true;
+          void persistArchiveState({ ...updatedHabit, archived: false }).then(() => {
+            showToast('Hábito restaurado.');
+          });
+        }
+      });
+    } else {
+      showToast('Hábito restaurado.');
+    }
   };
 
   // Excluir Hábito
