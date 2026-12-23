@@ -8,7 +8,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const cliPath = path.resolve(__dirname, '../dist/cli.js');
 
 describe('MCP server via stdio (binário compilado)', () => {
-  it('inicia via stdio, lista as 20 ferramentas e executa list_habit_icons', async () => {
+  it('inicia via stdio, lista as 27 ferramentas e executa list_habit_icons', async () => {
     const transport = new StdioClientTransport({
       command: process.execPath,
       args: [cliPath],
@@ -22,7 +22,7 @@ describe('MCP server via stdio (binário compilado)', () => {
     await client.connect(transport);
     try {
       const { tools } = await client.listTools();
-      expect(tools.length).toBe(20);
+      expect(tools.length).toBe(27);
 
       const iconsRes = await client.callTool({ name: 'list_habit_icons', arguments: {} });
       const content = iconsRes.content as Array<{ type: string; text: string }>;

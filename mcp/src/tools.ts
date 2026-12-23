@@ -35,6 +35,24 @@ import {
 } from '@/lib/avoid';
 import { addDays, toDateKey } from '@/lib/dateUtils';
 import { HIDDEN_LABEL } from '@/lib/discreet';
+import {
+  GOAL_ID_MAX,
+  GOAL_KIND_LABEL,
+  GOAL_NOTE_MAX,
+  GOAL_TITLE_MAX,
+  GOAL_UNIT_MAX,
+  MAX_GOAL_CURRENT,
+  MAX_GOAL_TARGET,
+  MIN_GOAL_CURRENT,
+  MIN_GOAL_TARGET,
+  PACE_LABEL,
+  computeGoalProgress,
+  formatGoalDeadline,
+  formatGoalValue,
+  isAutomaticGoal,
+  newGoalId,
+  normalizeGoal
+} from '@/lib/goals';
 import { GRACE_BLOCK_MESSAGE, addGrace, getGraceBlock, isGraced } from '@/lib/graces';
 import { HABIT_DESCRIPTION_MAX } from '@/lib/habitDescription';
 import { HABIT_ICON_KEYS, HABIT_ICON_LIST } from '@/lib/habitIcons';
@@ -59,9 +77,10 @@ import {
   sortActiveTasks
 } from '@/lib/tasks';
 import { isWeeklyOn, weekStartKey, weekStatus } from '@/lib/weekly';
+import type { Goal, GoalCadence, GoalKind } from '@/types/goal';
 import type { GraphRange, Habit, PomoTask } from '@/types/habit';
 import { resolveDateKey, resolveNow } from './dates.js';
-import type { MonoHabitsStore } from './store.js';
+import type { MonoHabitsStore, UserSnapshot } from './store.js';
 
 const DATE_KEY_SCHEMA = z
   .string()
@@ -169,6 +188,114 @@ function formatTaskSummary(task: PomoTask, now: Date) {
 function nextTaskOrder(tasks: PomoTask[]): number {
   const active = tasks.filter((t) => !t.deleted && !t.done);
   return active.reduce((max, t) => Math.max(max, t.order ?? 0), -1) + 1;
+}
+
+const GOAL_KIND_SCHEMA = z.enum(['manual', 'habit-days', 'habit-amount', 'intention']);
+const GOAL_CADENCE_SCHEMA = z.enum(['total', 'week']);
+const GOAL_GROUP_SCHEMA = z.enum(['active', 'done', 'ended', 'archived']);
+const HIDDEN_GOAL_LABEL = 'Meta oculta';
+
+function nextUpdatedAt(previous: number): number {
+  return Math.max(Date.now(), previous + 1);
+}
+
+function validateGoalHabit(
+  kind: GoalKind,
+  habitId: string | undefined,
+  habits: Habit[]
+): { habit?: Habit; error?: string } {
+  if (isAutomaticGoal({ kind })) {
+    if (!habitId) {
+      return {
+        error:
+          kind === 'habit-amount'
+            ? 'Metas do tipo "habit-amount" exigem um hábito ligado com meta de quantidade ou tempo (amountGoal).'
+            : 'Metas do tipo "habit-days" exigem um hábito ligado (habitId).'
+      };
+    }
+    const habit = habits.find((h) => h.id === habitId);
+    if (!habit) {
+      return { error: `Hábito ligado não encontrado: "${habitId}".` };
+    }
+    if (kind === 'habit-amount' && !habit.amountGoal) {
+      return {
+        error: `O hábito "${habitId}" não possui meta de quantidade ou tempo (amountGoal). Escolha um hábito com meta numérica ou use o tipo "habit-days".`
+      };
+    }
+    return { habit };
+  }
+
+  if (habitId) {
+    const habit = habits.find((h) => h.id === habitId);
+    if (!habit) {
+      return { error: `Hábito ligado não encontrado: "${habitId}".` };
+    }
+    return { habit };
+  }
+  return {};
+}
+
+function formatGoalSummary(
+  goal: Goal,
+  snap: Pick<UserSnapshot, 'habits' | 'logs' | 'progress' | 'slips'>,
+  now: Date,
+  showHidden: boolean
+) {
+  const habit = goal.habitId ? snap.habits.find((h) => h.id === goal.habitId) : undefined;
+  const hidden = Boolean(habit?.hideTitle) && !showHidden;
+  const progress = computeGoalProgress(goal, snap.habits, snap.logs, snap.progress, snap.slips, now);
+  const valueLabel = formatGoalValue(goal, progress, habit, hidden);
+  const deadlineLabel = formatGoalDeadline(goal, now);
+
+  return {
+    id: goal.id,
+    title: hidden ? HIDDEN_GOAL_LABEL : goal.title,
+    hiddenTitle: hidden,
+    ...(goal.note && !hidden ? { note: goal.note } : {}),
+    kind: goal.kind,
+    kindLabel: GOAL_KIND_LABEL[goal.kind],
+    ...(goal.habitId
+      ? {
+          habitId: goal.habitId,
+          ...(habit
+            ? {
+                habitTitle: maskTitle(habit, showHidden),
+                habitArchived: Boolean(habit.archived)
+              }
+            : {})
+        }
+      : {}),
+    ...(goal.target !== undefined ? { target: goal.target } : {}),
+    ...(goal.unit && !hidden ? { unit: goal.unit } : {}),
+    ...(goal.cadence !== undefined ? { cadence: goal.cadence } : {}),
+    ...(goal.current !== undefined ? { current: goal.current } : {}),
+    startDate: goal.startDate,
+    endDate: goal.endDate,
+    archived: Boolean(goal.archived),
+    ...(goal.doneAt !== undefined ? { doneAt: goal.doneAt } : {}),
+    createdAt: goal.createdAt,
+    updatedAt: goal.updatedAt,
+    progress: {
+      current: progress.current,
+      target: progress.target,
+      percent: progress.percent,
+      reached: progress.reached,
+      group: progress.group,
+      remainingDays: progress.remainingDays,
+      deadlineLabel,
+      valueLabel,
+      pace: progress.pace,
+      paceLabel: progress.pace ? PACE_LABEL[progress.pace] : null,
+      habitMissing: progress.habitMissing,
+      ...(goal.cadence === 'week'
+        ? {
+            currentWeekKey: progress.currentWeekKey,
+            weeksMet: progress.weeksMet,
+            weeksTotal: progress.weeksTotal
+          }
+        : {})
+    }
+  };
 }
 
 export function registerAllTools(server: McpServer, ctx: ToolContext): void {
@@ -1349,6 +1476,504 @@ export function registerAllTools(server: McpServer, ctx: ToolContext): void {
           movedTasks: changedTasks.map((t) => formatTaskSummary(t, now)),
           appliedGraces,
           skippedGraces
+        });
+      } catch (err) {
+        return errorResult(err);
+      }
+    }
+  );
+
+  // ---------- METAS ----------
+
+  server.registerTool(
+    'list_goals',
+    {
+      title: 'Listar metas',
+      description:
+        'Lista metas com progresso, percentual, ritmo, prazo restante e grupo (active, done, ended, archived) calculados com as mesmas regras do app. Respeita o modo discreto para metas ligadas a hábitos ocultos.',
+      inputSchema: {
+        includeArchived: z
+          .boolean()
+          .optional()
+          .default(false)
+          .describe('Incluir metas arquivadas (padrão: false).'),
+        group: GOAL_GROUP_SCHEMA.optional().describe('Filtrar por grupo calculado: active, done, ended ou archived.'),
+        habitId: z.string().min(1).max(GOAL_ID_MAX).optional().describe('Filtrar metas ligadas a um hábito específico.'),
+        today: TODAY_SCHEMA,
+        timeZone: TIMEZONE_SCHEMA
+      },
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true
+      }
+    },
+    async ({ includeArchived, group, habitId, today, timeZone }) => {
+      try {
+        const now = resolveNow({ today, timeZone }, nowInstant());
+        const snap = await ctx.store.loadSnapshot();
+
+        let items = snap.goals.map((g) => formatGoalSummary(g, snap, now, ctx.showHidden));
+        if (habitId) {
+          items = items.filter((g) => g.habitId === habitId);
+        }
+        if (group) {
+          items = items.filter((g) => g.progress.group === group);
+        } else if (!includeArchived) {
+          items = items.filter((g) => !g.archived);
+        }
+
+        return jsonResult({ count: items.length, goals: items });
+      } catch (err) {
+        return errorResult(err);
+      }
+    }
+  );
+
+  server.registerTool(
+    'get_goal',
+    {
+      title: 'Detalhes de uma meta',
+      description:
+        'Retorna os detalhes de uma meta pelo ID com progresso, percentual, ritmo e prazo calculados. Respeita o modo discreto para metas ligadas a hábitos ocultos.',
+      inputSchema: {
+        goalId: z.string().min(1).max(GOAL_ID_MAX).describe('ID da meta.'),
+        today: TODAY_SCHEMA,
+        timeZone: TIMEZONE_SCHEMA
+      },
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true
+      }
+    },
+    async ({ goalId, today, timeZone }) => {
+      try {
+        const now = resolveNow({ today, timeZone }, nowInstant());
+        const snap = await ctx.store.loadSnapshot();
+        const goal = snap.goals.find((g) => g.id === goalId);
+        if (!goal) {
+          return errorResult(new Error(`Meta não encontrada: "${goalId}".`));
+        }
+        return jsonResult({ goal: formatGoalSummary(goal, snap, now, ctx.showHidden) });
+      } catch (err) {
+        return errorResult(err);
+      }
+    }
+  );
+
+  server.registerTool(
+    'create_goal',
+    {
+      title: 'Criar meta',
+      description:
+        'Cria uma meta de longo prazo (manual, habit-days, habit-amount ou intention). Valida o hábito ligado e a compatibilidade com o tipo da meta.',
+      inputSchema: {
+        title: z.string().trim().min(1).max(GOAL_TITLE_MAX).describe('Título da meta (1 a 120 caracteres).'),
+        kind: GOAL_KIND_SCHEMA.describe('Tipo: manual, habit-days, habit-amount ou intention.'),
+        startDate: DATE_KEY_SCHEMA.describe('Data inicial YYYY-MM-DD (<= endDate).'),
+        endDate: DATE_KEY_SCHEMA.describe('Data final YYYY-MM-DD (>= startDate).'),
+        target: z
+          .number()
+          .int()
+          .min(MIN_GOAL_TARGET)
+          .max(MAX_GOAL_TARGET)
+          .optional()
+          .describe('Alvo inteiro (1 a 100000). Obrigatório para manual, habit-days e habit-amount.'),
+        current: z
+          .number()
+          .int()
+          .min(MIN_GOAL_CURRENT)
+          .max(MAX_GOAL_CURRENT)
+          .optional()
+          .describe('Progresso inicial (0 a 1000000). Usado apenas em metas manual.'),
+        unit: z.string().trim().max(GOAL_UNIT_MAX).optional().describe('Unidade opcional (ex.: "livros"). Apenas manual.'),
+        cadence: GOAL_CADENCE_SCHEMA.optional().describe('Cadência para metas automáticas: total (padrão) ou week.'),
+        habitId: z
+          .string()
+          .trim()
+          .min(1)
+          .max(GOAL_ID_MAX)
+          .optional()
+          .describe('ID do hábito ligado (obrigatório em habit-days e habit-amount; opcional nos demais).'),
+        note: z.string().trim().max(GOAL_NOTE_MAX).optional().describe('Nota opcional (até 280 caracteres).'),
+        today: TODAY_SCHEMA,
+        timeZone: TIMEZONE_SCHEMA
+      },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false
+      }
+    },
+    async (input) => {
+      try {
+        const now = resolveNow({ today: input.today, timeZone: input.timeZone }, nowInstant());
+        if (input.startDate > input.endDate) {
+          return errorResult(new Error('A data de início deve ser anterior ou igual à data de término.'));
+        }
+        if (input.kind !== 'intention' && input.target === undefined) {
+          return errorResult(
+            new Error(`Informe \`target\` (entre ${MIN_GOAL_TARGET} e ${MAX_GOAL_TARGET}) para metas do tipo "${input.kind}".`)
+          );
+        }
+
+        const snap = await ctx.store.loadSnapshot();
+        const habitCheck = validateGoalHabit(input.kind as GoalKind, input.habitId, snap.habits);
+        if (habitCheck.error) {
+          return errorResult(new Error(habitCheck.error));
+        }
+
+        const ts = Date.now();
+        const normalized = normalizeGoal({
+          id: newGoalId(),
+          title: input.title,
+          note: input.note,
+          habitId: input.habitId,
+          kind: input.kind,
+          target: input.kind === 'intention' ? undefined : input.target,
+          unit: input.kind === 'manual' ? input.unit : undefined,
+          cadence: isAutomaticGoal({ kind: input.kind }) ? (input.cadence ?? 'total') : undefined,
+          current: input.kind === 'manual' ? (input.current ?? 0) : undefined,
+          startDate: input.startDate,
+          endDate: input.endDate,
+          createdAt: ts,
+          updatedAt: ts
+        });
+
+        if (!normalized) {
+          return errorResult(new Error('Dados inválidos para criar a meta. Verifique título, tipo, alvo e datas.'));
+        }
+
+        if (normalized.kind === 'manual' && (normalized.current ?? 0) >= (normalized.target ?? 1)) {
+          normalized.doneAt = ts;
+        }
+
+        await ctx.store.saveGoal(normalized);
+        return jsonResult({
+          created: true,
+          goal: formatGoalSummary(normalized, snap, now, ctx.showHidden)
+        });
+      } catch (err) {
+        return errorResult(err);
+      }
+    }
+  );
+
+  server.registerTool(
+    'update_goal',
+    {
+      title: 'Atualizar meta',
+      description:
+        'Atualiza campos de uma meta existente preservando `createdAt`, garantindo `updatedAt` maior que o anterior e validando o hábito ligado. Nunca apaga a meta.',
+      inputSchema: {
+        goalId: z.string().min(1).max(GOAL_ID_MAX).describe('ID da meta.'),
+        title: z.string().trim().min(1).max(GOAL_TITLE_MAX).optional(),
+        note: z.string().max(GOAL_NOTE_MAX).nullable().optional().describe('Nota (null ou "" remove).'),
+        kind: GOAL_KIND_SCHEMA.optional().describe('Novo tipo de meta (limpa doneAt ao trocar o tipo).'),
+        habitId: z
+          .string()
+          .trim()
+          .max(GOAL_ID_MAX)
+          .nullable()
+          .optional()
+          .describe('ID do hábito ligado (null ou "" desvincula em metas manual/intention).'),
+        target: z.number().int().min(MIN_GOAL_TARGET).max(MAX_GOAL_TARGET).optional(),
+        unit: z.string().max(GOAL_UNIT_MAX).nullable().optional().describe('Unidade (null ou "" remove; apenas manual).'),
+        cadence: GOAL_CADENCE_SCHEMA.optional().describe('Cadência para metas automáticas: total ou week.'),
+        startDate: DATE_KEY_SCHEMA.optional(),
+        endDate: DATE_KEY_SCHEMA.optional(),
+        today: TODAY_SCHEMA,
+        timeZone: TIMEZONE_SCHEMA
+      },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true
+      }
+    },
+    async (input) => {
+      try {
+        const now = resolveNow({ today: input.today, timeZone: input.timeZone }, nowInstant());
+        const snap = await ctx.store.loadSnapshot();
+        const existing = snap.goals.find((g) => g.id === input.goalId);
+        if (!existing) {
+          return errorResult(new Error(`Meta não encontrada: "${input.goalId}".`));
+        }
+
+        const nextKind: GoalKind = (input.kind ?? existing.kind) as GoalKind;
+        const nextHabitId =
+          'habitId' in input && input.habitId !== undefined
+            ? input.habitId?.trim() || undefined
+            : existing.habitId;
+
+        const habitCheck = validateGoalHabit(nextKind, nextHabitId, snap.habits);
+        if (habitCheck.error) {
+          return errorResult(new Error(habitCheck.error));
+        }
+
+        const nextStartDate = input.startDate ?? existing.startDate;
+        const nextEndDate = input.endDate ?? existing.endDate;
+        if (nextStartDate > nextEndDate) {
+          return errorResult(new Error('A data de início deve ser anterior ou igual à data de término.'));
+        }
+
+        const ts = nextUpdatedAt(existing.updatedAt);
+        const candidate: Record<string, unknown> = {
+          ...existing,
+          id: existing.id,
+          kind: nextKind,
+          startDate: nextStartDate,
+          endDate: nextEndDate,
+          createdAt: existing.createdAt,
+          updatedAt: ts
+        };
+
+        if (input.title !== undefined) candidate.title = input.title;
+        if ('note' in input && input.note !== undefined) {
+          const cleanNote = (input.note ?? '').trim();
+          if (cleanNote) candidate.note = cleanNote;
+          else delete candidate.note;
+        }
+        if (nextHabitId) candidate.habitId = nextHabitId;
+        else delete candidate.habitId;
+
+        if (input.target !== undefined) candidate.target = input.target;
+        if ('unit' in input && input.unit !== undefined) {
+          const cleanUnit = (input.unit ?? '').trim();
+          if (cleanUnit) candidate.unit = cleanUnit;
+          else delete candidate.unit;
+        }
+        if (input.cadence !== undefined) candidate.cadence = input.cadence as GoalCadence;
+
+        if (nextKind === 'intention') {
+          delete candidate.target;
+          delete candidate.unit;
+          delete candidate.cadence;
+          delete candidate.current;
+        } else if (nextKind === 'manual') {
+          delete candidate.cadence;
+          if (candidate.current === undefined) candidate.current = 0;
+        } else {
+          delete candidate.unit;
+          delete candidate.current;
+          if (candidate.cadence === undefined) candidate.cadence = 'total';
+        }
+
+        if (nextKind !== existing.kind) {
+          delete candidate.doneAt;
+        }
+
+        const normalized = normalizeGoal(candidate);
+        if (!normalized) {
+          return errorResult(
+            new Error('Não foi possível atualizar a meta com esses dados. Verifique título, alvo (obrigatório fora de intention) e datas.')
+          );
+        }
+
+        if (normalized.kind === 'manual') {
+          const cur = normalized.current ?? 0;
+          const tgt = normalized.target ?? 1;
+          if (cur >= tgt) {
+            normalized.doneAt = normalized.doneAt ?? ts;
+          } else {
+            delete normalized.doneAt;
+          }
+        }
+
+        await ctx.store.saveGoal(normalized);
+        return jsonResult({
+          updated: true,
+          goal: formatGoalSummary(normalized, snap, now, ctx.showHidden)
+        });
+      } catch (err) {
+        return errorResult(err);
+      }
+    }
+  );
+
+  server.registerTool(
+    'set_goal_progress',
+    {
+      title: 'Definir progresso de meta',
+      description:
+        'Atualiza o progresso de uma meta manual (`current`, ajustando `doneAt` automaticamente ao atingir/ficar abaixo do alvo) ou marca/reabre uma intenção ou meta manual (`done: true | false`). Metas automáticas (habit-days/habit-amount) não aceitam ajuste manual.',
+      inputSchema: {
+        goalId: z.string().min(1).max(GOAL_ID_MAX).describe('ID da meta.'),
+        current: z
+          .number()
+          .int()
+          .min(MIN_GOAL_CURRENT)
+          .max(MAX_GOAL_CURRENT)
+          .optional()
+          .describe('Novo valor atual (0 a 1000000). Apenas para metas do tipo "manual".'),
+        done: z
+          .boolean()
+          .optional()
+          .describe('true marca como alcançada (preenche doneAt); false reabre (remove doneAt).'),
+        today: TODAY_SCHEMA,
+        timeZone: TIMEZONE_SCHEMA
+      },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true
+      }
+    },
+    async ({ goalId, current, done, today, timeZone }) => {
+      try {
+        const now = resolveNow({ today, timeZone }, nowInstant());
+        const snap = await ctx.store.loadSnapshot();
+        const existing = snap.goals.find((g) => g.id === goalId);
+        if (!existing) {
+          return errorResult(new Error(`Meta não encontrada: "${goalId}".`));
+        }
+
+        if (isAutomaticGoal(existing)) {
+          return errorResult(
+            new Error(
+              `Metas do tipo "${existing.kind}" são calculadas automaticamente pelo hábito ligado. Registre progresso ou check-in no hábito correspondente.`
+            )
+          );
+        }
+
+        if (existing.kind === 'intention') {
+          if (current !== undefined) {
+            return errorResult(
+              new Error('Metas do tipo "intention" não têm contador numérico. Informe `done: true` para marcar ou `done: false` para reabrir.')
+            );
+          }
+          if (done === undefined) {
+            return errorResult(new Error('Informe `done: true` para marcar a intenção como alcançada ou `done: false` para reabrir.'));
+          }
+          const ts = nextUpdatedAt(existing.updatedAt);
+          const updated: Goal = {
+            ...existing,
+            updatedAt: ts
+          };
+          if (done) {
+            updated.doneAt = existing.doneAt ?? ts;
+          } else {
+            delete updated.doneAt;
+          }
+          await ctx.store.saveGoal(updated);
+          return jsonResult({
+            updated: true,
+            goal: formatGoalSummary(updated, snap, now, ctx.showHidden)
+          });
+        }
+
+        // manual
+        if (current === undefined && done === undefined) {
+          return errorResult(new Error('Informe `current` (novo valor) e/ou `done` (true/false) para atualizar a meta manual.'));
+        }
+
+        const ts = nextUpdatedAt(existing.updatedAt);
+        const nextCurrent = current !== undefined ? current : (existing.current ?? 0);
+        const target = existing.target ?? 1;
+        const updated: Goal = {
+          ...existing,
+          current: nextCurrent,
+          updatedAt: ts
+        };
+
+        if (done !== undefined) {
+          if (done) updated.doneAt = existing.doneAt ?? ts;
+          else delete updated.doneAt;
+        } else if (nextCurrent >= target) {
+          updated.doneAt = existing.doneAt ?? ts;
+        } else {
+          delete updated.doneAt;
+        }
+
+        await ctx.store.saveGoal(updated);
+        return jsonResult({
+          updated: true,
+          goal: formatGoalSummary(updated, snap, now, ctx.showHidden)
+        });
+      } catch (err) {
+        return errorResult(err);
+      }
+    }
+  );
+
+  server.registerTool(
+    'archive_goal',
+    {
+      title: 'Arquivar meta',
+      description: 'Arquiva uma meta (`archived: true`), preservando histórico e `createdAt`. Não há exclusão permanente no MCP.',
+      inputSchema: {
+        goalId: z.string().min(1).max(GOAL_ID_MAX).describe('ID da meta.'),
+        today: TODAY_SCHEMA,
+        timeZone: TIMEZONE_SCHEMA
+      },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true
+      }
+    },
+    async ({ goalId, today, timeZone }) => {
+      try {
+        const now = resolveNow({ today, timeZone }, nowInstant());
+        const snap = await ctx.store.loadSnapshot();
+        const existing = snap.goals.find((g) => g.id === goalId);
+        if (!existing) {
+          return errorResult(new Error(`Meta não encontrada: "${goalId}".`));
+        }
+
+        const updated: Goal = existing.archived
+          ? existing
+          : { ...existing, archived: true, updatedAt: nextUpdatedAt(existing.updatedAt) };
+        if (!existing.archived) {
+          await ctx.store.saveGoal(updated);
+        }
+
+        return jsonResult({
+          archived: true,
+          goal: formatGoalSummary(updated, snap, now, ctx.showHidden)
+        });
+      } catch (err) {
+        return errorResult(err);
+      }
+    }
+  );
+
+  server.registerTool(
+    'restore_goal',
+    {
+      title: 'Restaurar meta',
+      description: 'Restaura uma meta arquivada (remove o campo `archived` e atualiza `updatedAt`), preservando `createdAt`.',
+      inputSchema: {
+        goalId: z.string().min(1).max(GOAL_ID_MAX).describe('ID da meta.'),
+        today: TODAY_SCHEMA,
+        timeZone: TIMEZONE_SCHEMA
+      },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true
+      }
+    },
+    async ({ goalId, today, timeZone }) => {
+      try {
+        const now = resolveNow({ today, timeZone }, nowInstant());
+        const snap = await ctx.store.loadSnapshot();
+        const existing = snap.goals.find((g) => g.id === goalId);
+        if (!existing) {
+          return errorResult(new Error(`Meta não encontrada: "${goalId}".`));
+        }
+
+        let updated: Goal = existing;
+        if (existing.archived) {
+          const { archived: _removed, ...rest } = existing;
+          updated = { ...rest, updatedAt: nextUpdatedAt(existing.updatedAt) };
+          await ctx.store.saveGoal(updated);
+        }
+
+        return jsonResult({
+          archived: false,
+          goal: formatGoalSummary(updated, snap, now, ctx.showHidden)
         });
       } catch (err) {
         return errorResult(err);
