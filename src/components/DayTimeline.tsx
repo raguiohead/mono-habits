@@ -18,12 +18,11 @@ import {
   type TimelineTimedItem,
   type TimelineUntimedItem
 } from '@/lib/timeline';
-import { type Habit } from '@/types/habit';
 
 interface DayTimelineProps {
   selectedDateKey: string;
   now: Date;
-  onOpenEditModal: (habit: Habit) => void;
+  onOpenHabitDetail: (habitId: string) => void;
   /** Oculta a lista "Sem horário" quando hábitos e tarefas já aparecem em colunas próprias no desktop */
   hideUntimed?: boolean;
 }
@@ -49,7 +48,7 @@ function avoidStatusLabel(status: AvoidDayStatus | undefined, isToday: boolean):
 export const DayTimeline: React.FC<DayTimelineProps> = ({
   selectedDateKey,
   now,
-  onOpenEditModal,
+  onOpenHabitDetail,
   hideUntimed = false
 }) => {
   const { activeHabits, logs, slips, toggleHabitCompletion, markSlip, undoSlip } = useHabits();
@@ -242,46 +241,71 @@ export const DayTimeline: React.FC<DayTimelineProps> = ({
             </button>
           )}
 
-          <div
-            onClick={() => {
-              if (item.kind === 'habit' && item.habit) {
-                onOpenEditModal(item.habit);
-              }
-            }}
-            className={`min-w-0 flex-1 flex flex-col gap-0.5 ${
-              item.kind === 'habit' ? 'cursor-pointer' : ''
-            }`}
-          >
-            {item.kind === 'habit' && item.hidden ? (
-              <div className="flex items-center gap-1.5 min-w-0" aria-label="Hábito oculto">
-                <span
-                  className={`inline-flex items-center justify-center w-5 h-5 rounded-md border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 shrink-0 ${
-                    item.done ? 'text-zinc-400 dark:text-zinc-500' : 'text-zinc-700 dark:text-zinc-300'
-                  }`}
-                >
-                  <HabitIcon iconKey={item.icon || 'target'} className="w-3 h-3" />
-                </span>
-                <span
-                  aria-hidden="true"
-                  className={`font-mono tracking-widest text-[11px] opacity-60 truncate ${
-                    item.done ? 'line-through text-zinc-400 dark:text-zinc-500' : 'text-zinc-950 dark:text-zinc-50'
-                  }`}
-                >
-                  {HIDDEN_TITLE}
+          {item.kind === 'habit' && item.habit ? (
+            <button
+              type="button"
+              onClick={() => onOpenHabitDetail(item.habit!.id)}
+              aria-label={`Ver detalhes de ${item.hidden ? 'hábito oculto' : item.title}`}
+              className="min-w-0 flex-1 flex flex-col gap-0.5 text-left cursor-pointer rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950 dark:focus-visible:ring-zinc-50"
+            >
+              {item.hidden ? (
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span
+                    className={`inline-flex items-center justify-center w-5 h-5 rounded-md border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 shrink-0 ${
+                      item.done ? 'text-zinc-400 dark:text-zinc-500' : 'text-zinc-700 dark:text-zinc-300'
+                    }`}
+                  >
+                    <HabitIcon iconKey={item.icon || 'target'} className="w-3 h-3" />
+                  </span>
+                  <span
+                    aria-hidden="true"
+                    className={`font-mono tracking-widest text-[11px] opacity-60 truncate ${
+                      item.done ? 'line-through text-zinc-400 dark:text-zinc-500' : 'text-zinc-950 dark:text-zinc-50'
+                    }`}
+                  >
+                    {HIDDEN_TITLE}
+                  </span>
+                </div>
+              ) : (
+                <div className="flex items-center gap-1.5 min-w-0">
+                  {item.icon && (
+                    <HabitIcon
+                      iconKey={item.icon}
+                      className={`w-3.5 h-3.5 shrink-0 ${
+                        item.done
+                          ? 'text-zinc-400 dark:text-zinc-500'
+                          : 'text-zinc-600 dark:text-zinc-400'
+                      }`}
+                    />
+                  )}
+                  <p
+                    className={`text-xs font-medium tracking-tight truncate leading-snug ${
+                      item.done
+                        ? 'line-through text-zinc-400 dark:text-zinc-500'
+                        : 'text-zinc-950 dark:text-zinc-50'
+                    }`}
+                  >
+                    {item.title}
+                  </p>
+                </div>
+              )}
+
+              <div
+                className={`flex items-center gap-1.5 text-[10px] font-mono tabular-nums whitespace-nowrap overflow-hidden ${
+                  item.done
+                    ? 'text-zinc-400 dark:text-zinc-500'
+                    : 'text-zinc-600 dark:text-zinc-400'
+                }`}
+              >
+                <span className="truncate">{item.timeLabel}</span>
+                <span className="uppercase tracking-wider opacity-75 shrink-0">
+                  {KIND_TAG[item.kind]}
                 </span>
               </div>
-            ) : (
+            </button>
+          ) : (
+            <div className="min-w-0 flex-1 flex flex-col gap-0.5">
               <div className="flex items-center gap-1.5 min-w-0">
-                {item.kind === 'habit' && item.icon && (
-                  <HabitIcon
-                    iconKey={item.icon}
-                    className={`w-3.5 h-3.5 shrink-0 ${
-                      item.done
-                        ? 'text-zinc-400 dark:text-zinc-500'
-                        : 'text-zinc-600 dark:text-zinc-400'
-                    }`}
-                  />
-                )}
                 <p
                   className={`text-xs font-medium tracking-tight truncate leading-snug ${
                     item.done
@@ -292,21 +316,21 @@ export const DayTimeline: React.FC<DayTimelineProps> = ({
                   {item.title}
                 </p>
               </div>
-            )}
 
-            <div
-              className={`flex items-center gap-1.5 text-[10px] font-mono tabular-nums whitespace-nowrap overflow-hidden ${
-                item.done
-                  ? 'text-zinc-400 dark:text-zinc-500'
-                  : 'text-zinc-600 dark:text-zinc-400'
-              }`}
-            >
-              <span className="truncate">{item.timeLabel}</span>
-              <span className="uppercase tracking-wider opacity-75 shrink-0">
-                {KIND_TAG[item.kind]}
-              </span>
+              <div
+                className={`flex items-center gap-1.5 text-[10px] font-mono tabular-nums whitespace-nowrap overflow-hidden ${
+                  item.done
+                    ? 'text-zinc-400 dark:text-zinc-500'
+                    : 'text-zinc-600 dark:text-zinc-400'
+                }`}
+              >
+                <span className="truncate">{item.timeLabel}</span>
+                <span className="uppercase tracking-wider opacity-75 shrink-0">
+                  {KIND_TAG[item.kind]}
+                </span>
+              </div>
             </div>
-          </div>
+          )}
         </div>
       </div>
     );
@@ -529,28 +553,44 @@ export const DayTimeline: React.FC<DayTimelineProps> = ({
                         </span>
                       )}
 
-                      <div
-                        onClick={() => {
-                          if (item.kind === 'habit' && item.habit) {
-                            onOpenEditModal(item.habit);
-                          }
-                        }}
-                        className={`min-w-0 flex-1 ${item.kind === 'habit' ? 'cursor-pointer' : ''}`}
-                      >
-                        {item.kind === 'habit' && item.hidden ? (
-                          <p
-                            className={`text-sm font-medium tracking-tight truncate ${
-                              struck
-                                ? 'line-through text-zinc-400 dark:text-zinc-500'
-                                : 'text-zinc-950 dark:text-zinc-50'
-                            }`}
-                          >
-                            <span className="font-mono tracking-widest text-xs opacity-60" aria-hidden="true">
-                              {HIDDEN_TITLE}
-                            </span>
-                            <span className="sr-only">Hábito oculto</span>
-                          </p>
-                        ) : (
+                      {item.kind === 'habit' && item.habit ? (
+                        <button
+                          type="button"
+                          onClick={() => onOpenHabitDetail(item.habit!.id)}
+                          aria-label={`Ver detalhes de ${item.hidden ? 'hábito oculto' : item.title}`}
+                          className="min-w-0 flex-1 text-left cursor-pointer rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950 dark:focus-visible:ring-zinc-50"
+                        >
+                          {item.hidden ? (
+                            <p
+                              className={`text-sm font-medium tracking-tight truncate ${
+                                struck
+                                  ? 'line-through text-zinc-400 dark:text-zinc-500'
+                                  : 'text-zinc-950 dark:text-zinc-50'
+                              }`}
+                            >
+                              <span className="font-mono tracking-widest text-xs opacity-60" aria-hidden="true">
+                                {HIDDEN_TITLE}
+                              </span>
+                            </p>
+                          ) : (
+                            <p
+                              className={`text-sm font-medium tracking-tight truncate ${
+                                struck
+                                  ? 'line-through text-zinc-400 dark:text-zinc-500'
+                                  : 'text-zinc-950 dark:text-zinc-50'
+                              }`}
+                            >
+                              {item.title}
+                            </p>
+                          )}
+                          {isAvoidItem && (
+                            <p className="text-[10px] font-mono text-zinc-600 dark:text-zinc-400 truncate mt-0.5">
+                              {avoidText}
+                            </p>
+                          )}
+                        </button>
+                      ) : (
+                        <div className="min-w-0 flex-1">
                           <p
                             className={`text-sm font-medium tracking-tight truncate ${
                               struck
@@ -560,13 +600,8 @@ export const DayTimeline: React.FC<DayTimelineProps> = ({
                           >
                             {item.title}
                           </p>
-                        )}
-                        {isAvoidItem && (
-                          <p className="text-[10px] font-mono text-zinc-600 dark:text-zinc-400 truncate mt-0.5">
-                            {avoidText}
-                          </p>
-                        )}
-                      </div>
+                        </div>
+                      )}
 
                       {isAvoidItem && canSlip && item.habit ? (
                         <button

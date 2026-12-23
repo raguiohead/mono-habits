@@ -5,28 +5,15 @@ import { HabitIcon } from './HabitIcon';
 import { HabitCover } from './HabitCover';
 import { coverOrFallback } from '@/lib/covers';
 import { useHabits } from '@/context/HabitsContext';
-import { useDiscreet, useSettings } from '@/context/SettingsContext';
-import { getGoalLock, goalLabel, goalProgress } from '@/lib/pomoGoals';
-import {
-  MAX_PROGRESS_MULTIPLIER,
-  amountLabel,
-  amountProgressRatio,
-  getAmountStep,
-  getProgress
-} from '@/lib/amountGoals';
-import { getGraceBlock, graceRemaining, isGraced, monthKeyOf } from '@/lib/graces';
-import { isWeeklyOn, weekStartKey, weekStatus } from '@/lib/weekly';
-import { parseDateKey, toDateKey } from '@/lib/dateUtils';
-import { avoidDayStatus, canSlipOn, isSlipped } from '@/lib/avoid';
-import { calculateStreak, calculateBestStreak } from '@/lib/analytics';
-import { hideTitleButtonLabel } from '@/lib/discreet';
-import { highestMilestone } from '@/lib/milestones';
+import { useHabitDayState } from '@/hooks/useHabitDayState';
+import { goalLabel } from '@/lib/pomoGoals';
 
 interface HabitItemProps {
   habit: Habit;
   isCompleted: boolean;
   onToggle: () => void;
   onEdit: () => void;
+  onOpenDetail: () => void;
   variant?: 'list' | 'bento' | 'gallery';
 }
 
@@ -35,107 +22,63 @@ const HabitItemBase: React.FC<HabitItemProps> = ({
   isCompleted: isCompletedProp,
   onToggle,
   onEdit,
+  onOpenDetail,
   variant = 'list'
 }) => {
+  const { toggleHideTitle } = useHabits();
   const {
-    logs,
-    progress: amountProgressMap,
-    graces,
-    slips,
-    toggleHideTitle,
-    pomoSessions,
     selectedDateKey,
-    incrementAmount,
+    hidden,
+    eyeLabel,
+    label,
+    avoid,
+    isCompleted,
+    lock,
+    streak,
+    bestStreak,
+    milestone,
+    slippedHere,
+    canSlip,
+    avoidStatus,
+    avoidText,
+    perMonth,
+    graced,
+    graceLeft,
+    showGraceAction,
+    showNoGrace,
+    isRecord,
+    isBroken,
+    weeklyHabit,
+    unit,
+    bestUnit,
+    week,
+    isCurrentWeek,
+    weekDone,
+    progress,
+    amountGoal,
+    amountValue,
+    amountStep,
+    amountMax,
+    amountText,
+    fillRatio,
+    isPartial,
+    handleAmountDelta,
+    vibrateToggle,
     setAmount,
     applyGrace,
     undoGrace,
     markSlip,
     undoSlip
-  } = useHabits();
-  const { settings } = useSettings();
-  // Título oculto pela escolha do hábito (olho) ou pelo modo discreto global
-  const { active: discreet, isHidden } = useDiscreet();
-  const hidden = isHidden(habit);
-  const eyeLabel = hideTitleButtonLabel(habit, discreet);
-
-  // Hábito a evitar: não tem check-in. O estado vem dos escorregões, e a ação é "Escorreguei"
-  const avoid = habit.kind === 'avoid';
-  const isCompleted = avoid ? false : isCompletedProp;
-
-  // Hábito com meta do Pomo não cumprida: marcação bloqueada (o contexto avisa por toast ao tocar)
-  const lock = isCompleted ? null : getGoalLock(habit, pomoSessions, selectedDateKey);
+  } = useHabitDayState(habit, isCompletedProp);
 
   const handleToggle = () => {
     if (avoid) return;
-    if (!lock && settings.vibration && typeof navigator !== 'undefined') {
-      navigator.vibrate?.(15);
-    }
+    vibrateToggle();
     onToggle();
   };
-  const streak = calculateStreak(habit, logs, new Date(), graces, slips);
-  const bestStreak = calculateBestStreak(habit, logs, new Date(), graces, slips);
 
-  const now = new Date();
-  const isToday = selectedDateKey === toDateKey(now);
-  const slippedHere = avoid && isSlipped(slips, selectedDateKey, habit.id);
-  const canSlip = avoid && canSlipOn(habit, selectedDateKey, now);
-  const avoidStatus = avoid ? avoidDayStatus(habit, selectedDateKey, now, slips) : null;
-  const avoidText =
-    avoidStatus === 'slipped'
-      ? isToday
-        ? 'Escorregou hoje · amanhã recomeça'
-        : 'Escorregou neste dia'
-      : avoidStatus === 'in-progress'
-      ? `Limpo há ${streak} ${streak === 1 ? 'dia' : 'dias'}`
-      : avoidStatus === 'clean'
-      ? 'Dia limpo'
-      : avoidStatus === 'future'
-      ? 'Ainda não aconteceu'
-      : 'Fora da agenda';
-
-  // Dia de graça: perdoa o dia sem quebrar a ofensiva (não conta como concluído)
-  const perMonth = settings.graceDaysPerMonth;
-  const graced = !isCompleted && isGraced(graces, selectedDateKey, habit.id);
-  const graceBlock = getGraceBlock({
-    habit,
-    dateKey: selectedDateKey,
-    today: new Date(),
-    logs,
-    graces,
-    perMonth
-  });
-  const graceLeft = graceRemaining(habit.id, monthKeyOf(selectedDateKey), graces, perMonth);
-  // Só aparece quando há ofensiva a proteger (evita poluir hábitos novos)
-  const showGraceAction = !isCompleted && !graced && bestStreak > 0 && graceBlock === null;
-  const showNoGrace = !isCompleted && !graced && bestStreak > 0 && graceBlock === 'no-quota';
   const graceButton =
     `relative text-[10px] font-mono underline underline-offset-2 text-left text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-zinc-50 before:absolute before:-inset-x-1 before:-inset-y-4 before:content-['']`;
-
-  const isRecord = streak > 0 && streak === bestStreak;
-  const isBroken = streak === 0 && bestStreak > 0;
-
-  // Meta semanal: a ofensiva conta semanas e o hábito mostra o avanço da semana do dia exibido
-  const selectedDate = parseDateKey(selectedDateKey);
-  const weeklyHabit = isWeeklyOn(habit, new Date());
-  const unit = weeklyHabit ? (streak === 1 ? 'semana' : 'semanas') : streak === 1 ? 'dia' : 'dias';
-  const bestUnit = weeklyHabit ? (bestStreak === 1 ? 'semana' : 'semanas') : bestStreak === 1 ? 'dia' : 'dias';
-  const week = isWeeklyOn(habit, selectedDate) ? weekStatus(habit, weekStartKey(selectedDate), logs, graces) : null;
-  const isCurrentWeek = weekStartKey(selectedDate) === weekStartKey(new Date());
-  // Meta da semana cumprida e hábito não feito hoje: continua marcável, com estilo mais leve
-  const weekDone = Boolean(week?.met) && !isCompleted;
-
-  // Meta diária com o Pomo (dia exibido na tela)
-  const progress = habit.pomoGoal ? goalProgress(habit.pomoGoal, habit.id, pomoSessions, selectedDateKey) : null;
-
-  // Meta diária de quantidade ou tempo (dia exibido na tela)
-  const amountGoal = !avoid ? habit.amountGoal : undefined;
-  const amountValue = amountGoal ? getProgress(amountProgressMap, selectedDateKey, habit.id) : 0;
-  const amountStep = amountGoal ? getAmountStep(amountGoal) : 1;
-  const amountMax = amountGoal ? amountGoal.target * MAX_PROGRESS_MULTIPLIER : 0;
-  const amountRatio = amountGoal ? amountProgressRatio(habit, amountValue) : 0;
-  const amountText = amountGoal ? amountLabel(habit, amountValue, hidden) : '';
-  const fillRatio = isCompleted ? 1 : amountRatio;
-  const isPartial = Boolean(amountGoal) && !isCompleted && amountRatio > 0;
 
   // Edição direta do valor ao tocar no rótulo de quantidade/tempo
   const [editingAmount, setEditingAmount] = useState(false);
@@ -177,21 +120,12 @@ const HabitItemBase: React.FC<HabitItemProps> = ({
     setEditingAmount(false);
   };
 
-  const handleAmountDelta = (delta: number) => {
-    if (settings.vibration && typeof navigator !== 'undefined') {
-      navigator.vibrate?.(15);
-    }
-    void incrementAmount(habit.id, selectedDateKey, delta);
-  };
-
   // Variante "bento": células em grade; o hábito em destaque ocupa as 2 colunas e é maior
   const bento = variant === 'bento';
   const featured = Boolean(habit.featured); // fixado no topo, nos dois layouts
   const bentoFeatured = bento && featured;
   // Variante "galeria": capa em destaque no topo do cartão; conteúdo logo abaixo (contraste AA garantido)
   const gallery = variant === 'gallery';
-  // Nome acessível dos botões: nunca vaza o título quando está oculto
-  const label = hidden ? 'Hábito oculto' : habit.title;
   // Alvos de toque mínimos de 44px (área expandida invisível no bento/galeria, min-w/min-h no layout padrão)
   const actionBtn = bento || gallery
     ? "relative w-9 h-9 flex items-center justify-center before:absolute before:-inset-1 before:content-['']"
@@ -276,25 +210,32 @@ const HabitItemBase: React.FC<HabitItemProps> = ({
 
     </>
   );
+  const detailLabel = `Ver detalhes de ${hidden ? 'hábito oculto' : habit.title}`;
   const titleEl = (
         <div className="min-w-0 flex-1">
           <div className="flex items-start gap-1.5">
-            <p
-              className={`${bentoFeatured ? 'text-lg font-semibold' : featured ? 'text-base font-semibold' : 'text-sm font-medium'} tracking-tight break-words leading-snug ${
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onOpenDetail();
+              }}
+              aria-label={detailLabel}
+              className={`${bentoFeatured ? 'text-lg font-semibold' : featured ? 'text-base font-semibold' : 'text-sm font-medium'} text-left tracking-tight break-words leading-snug rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950 dark:focus-visible:ring-zinc-50 ${
                 isCompleted
                   ? 'line-through text-zinc-400 dark:text-zinc-500'
                   : 'text-zinc-900 dark:text-zinc-100'
               }`}
             >
               {hidden ? (
-                <span className="font-mono tracking-widest text-xs opacity-60">•••••••••••</span>
+                <span className="font-mono tracking-widest text-xs opacity-60" aria-hidden="true">•••••••••••</span>
               ) : (
                 habit.title
               )}
               {featured && (
                 <Pin aria-label="Fixado" className="inline-block w-3.5 h-3.5 ml-1.5 -mt-0.5 text-zinc-600 dark:text-zinc-400" />
               )}
-            </p>
+            </button>
           </div>
           {amountGoal ? (
             editingAmount ? (
@@ -426,13 +367,13 @@ const HabitItemBase: React.FC<HabitItemProps> = ({
             {!weeklyHabit && !avoid && <span className="font-normal opacity-70">· melhor {bestStreak}</span>}
           </span>
           <span className="uppercase tracking-wider">{habit.category}</span>
-          {highestMilestone(bestStreak) !== null && (
+          {milestone !== null && (
             <span
               className="leading-none px-1 py-0.5 rounded border border-zinc-400 dark:border-zinc-600 text-zinc-600 dark:text-zinc-300 shrink-0"
-              title={`Marco: ${highestMilestone(bestStreak)} ${weeklyHabit ? 'semanas' : 'dias'}`}
-              aria-label={`Marco atingido: ${highestMilestone(bestStreak)} ${weeklyHabit ? 'semanas' : 'dias'}`}
+              title={`Marco: ${milestone} ${weeklyHabit ? 'semanas' : 'dias'}`}
+              aria-label={`Marco atingido: ${milestone} ${weeklyHabit ? 'semanas' : 'dias'}`}
             >
-              {highestMilestone(bestStreak)}
+              {milestone}
             </span>
           )}
         </div>
@@ -575,10 +516,8 @@ const HabitItemBase: React.FC<HabitItemProps> = ({
     const cover = coverOrFallback(habit);
     return (
       <div
-        onClick={handleToggle}
-        className={`group relative flex flex-col h-full overflow-hidden rounded-2xl border transition-all select-none ${
-          avoid ? 'cursor-default' : 'cursor-pointer'
-        } ${graced || slippedHere ? '!border-dashed' : ''} ${
+        onClick={onOpenDetail}
+        className={`group relative flex flex-col h-full overflow-hidden rounded-2xl border transition-all select-none cursor-pointer ${graced || slippedHere ? '!border-dashed' : ''} ${
           featured && !isCompleted ? '!border-zinc-900 dark:!border-zinc-300' : ''
         } ${weekDone ? 'opacity-60' : ''} ${
           isCompleted
@@ -618,10 +557,8 @@ const HabitItemBase: React.FC<HabitItemProps> = ({
 
   return (
     <div
-      onClick={handleToggle}
-      className={`group relative flex flex-col gap-2 rounded-2xl border transition-all select-none min-h-[58px] ${bento ? (bentoFeatured ? 'p-4 h-full' : 'p-3 h-full') : 'p-3.5 sm:p-4'} ${
-        avoid ? 'cursor-default' : 'cursor-pointer'
-      } ${
+      onClick={onOpenDetail}
+      className={`group relative flex flex-col gap-2 rounded-2xl border transition-all select-none min-h-[58px] cursor-pointer ${bento ? (bentoFeatured ? 'p-4 h-full' : 'p-3 h-full') : 'p-3.5 sm:p-4'} ${
         graced || slippedHere ? '!border-dashed' : ''
       } ${featured && !isCompleted ? '!border-zinc-900 dark:!border-zinc-300' : ''} ${weekDone ? 'opacity-60' : ''} ${
         isCompleted
