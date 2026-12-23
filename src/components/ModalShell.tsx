@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from 'react';
+import { modalStack } from '@/lib/modalStack';
 
 interface ModalShellProps {
   labelledBy: string;
@@ -42,9 +43,13 @@ export const ModalShell: React.FC<ModalShellProps> = ({
       focusables()[0]?.focus();
     }
 
+    const stackHandle = modalStack.register(() => onCloseRef.current());
+
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        onCloseRef.current();
+        if (!e.defaultPrevented && stackHandle.isTop()) {
+          onCloseRef.current();
+        }
         return;
       }
       if (e.key !== 'Tab') return;
@@ -63,6 +68,7 @@ export const ModalShell: React.FC<ModalShellProps> = ({
     document.addEventListener('keydown', onKeyDown);
     return () => {
       document.removeEventListener('keydown', onKeyDown);
+      stackHandle.remove();
       previous?.focus?.();
     };
   }, []);
