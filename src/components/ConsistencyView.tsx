@@ -412,27 +412,27 @@ export const ConsistencyView: React.FC = () => {
       {/* Cards de Métricas Principais */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 lg:gap-4">
         <div className="p-4 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/60 shadow-xs">
-          <div className="flex items-center gap-2 text-zinc-600 dark:text-zinc-400">
-            <Target className="w-4 h-4" />
-            <span className="text-[11px] font-mono uppercase tracking-wider">No período</span>
+          <div className="flex items-center gap-2 min-h-[2rem] text-zinc-600 dark:text-zinc-400">
+            <Target className="w-4 h-4 shrink-0" />
+            <span className="text-[11px] font-mono uppercase tracking-wider leading-tight">No período</span>
           </div>
           <p className="text-xl sm:text-2xl font-bold font-mono mt-2">{periodRate}%</p>
           <p className="text-[11px] text-zinc-600 dark:text-zinc-400 mt-0.5">Taxa de conclusão</p>
         </div>
 
         <div className="p-4 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/60 shadow-xs">
-          <div className="flex items-center gap-2 text-zinc-600 dark:text-zinc-400">
-            <BarChart2 className="w-4 h-4" />
-            <span className="text-[11px] font-mono uppercase tracking-wider">Dias perfeitos</span>
+          <div className="flex items-center gap-2 min-h-[2rem] text-zinc-600 dark:text-zinc-400">
+            <BarChart2 className="w-4 h-4 shrink-0" />
+            <span className="text-[11px] font-mono uppercase tracking-wider leading-tight">Dias perfeitos</span>
           </div>
           <p className="text-xl sm:text-2xl font-bold font-mono mt-2">{perfectDays}</p>
           <p className="text-[11px] text-zinc-600 dark:text-zinc-400 mt-0.5">de {range} dias</p>
         </div>
 
         <div className="p-4 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/60 shadow-xs">
-          <div className="flex items-center gap-2 text-zinc-600 dark:text-zinc-400">
-            <Flame className="w-4 h-4" />
-            <span className="text-[11px] font-mono uppercase tracking-wider">Maior Ofensiva</span>
+          <div className="flex items-center gap-2 min-h-[2rem] text-zinc-600 dark:text-zinc-400">
+            <Flame className="w-4 h-4 shrink-0" />
+            <span className="text-[11px] font-mono uppercase tracking-wider leading-tight">Maior Ofensiva</span>
           </div>
           <p className="text-xl sm:text-2xl font-bold font-mono mt-2">{pluralize(bestStreak, 'dia', 'dias')}</p>
           <p className="text-[11px] text-zinc-600 dark:text-zinc-400 mt-0.5 font-mono">atual: {currentBestStreak}</p>
@@ -449,9 +449,9 @@ export const ConsistencyView: React.FC = () => {
         </div>
 
         <div className="p-4 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/60 shadow-xs">
-          <div className="flex items-center gap-2 text-zinc-600 dark:text-zinc-400">
-            <Award className="w-4 h-4" />
-            <span className="text-[11px] font-mono uppercase tracking-wider">Hábitos</span>
+          <div className="flex items-center gap-2 min-h-[2rem] text-zinc-600 dark:text-zinc-400">
+            <Award className="w-4 h-4 shrink-0" />
+            <span className="text-[11px] font-mono uppercase tracking-wider leading-tight">Hábitos</span>
           </div>
           <p className="text-xl sm:text-2xl font-bold font-mono mt-2">{activeHabits.length}</p>
           <p className="text-[11px] text-zinc-600 dark:text-zinc-400 mt-0.5">Rotinas ativas</p>
