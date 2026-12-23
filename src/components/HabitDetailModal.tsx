@@ -576,7 +576,7 @@ const HabitDetailBody: React.FC<{
               <button
                 type="button"
                 onClick={() => onCreateGoalForHabit(habit.id)}
-                className="text-xs font-medium underline text-zinc-700 hover:text-zinc-950 dark:text-zinc-300 dark:hover:text-zinc-50"
+                className="min-h-[44px] px-2 -mr-2 inline-flex items-center text-xs font-medium underline text-zinc-700 hover:text-zinc-950 dark:text-zinc-300 dark:hover:text-zinc-50 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950 dark:focus-visible:ring-zinc-50"
               >
                 Criar meta
               </button>

@@ -281,7 +281,7 @@ export const GoalModal: React.FC<GoalModalProps> = ({
                       type="button"
                       aria-pressed={cadence === 'total'}
                       onClick={() => setCadence('total')}
-                      className={`min-h-[36px] px-2 rounded-lg text-xs font-medium transition-colors ${
+                      className={`min-h-[44px] px-2 rounded-lg text-xs font-medium transition-colors ${
                         cadence === 'total'
                           ? 'bg-white dark:bg-zinc-800 text-zinc-950 dark:text-zinc-50 shadow-xs font-semibold'
                           : 'text-zinc-600 dark:text-zinc-400'
@@ -293,7 +293,7 @@ export const GoalModal: React.FC<GoalModalProps> = ({
                       type="button"
                       aria-pressed={cadence === 'week'}
                       onClick={() => setCadence('week')}
-                      className={`min-h-[36px] px-2 rounded-lg text-xs font-medium transition-colors ${
+                      className={`min-h-[44px] px-2 rounded-lg text-xs font-medium transition-colors ${
                         cadence === 'week'
                           ? 'bg-white dark:bg-zinc-800 text-zinc-950 dark:text-zinc-50 shadow-xs font-semibold'
                           : 'text-zinc-600 dark:text-zinc-400'
@@ -321,7 +321,7 @@ export const GoalModal: React.FC<GoalModalProps> = ({
                     type="button"
                     aria-pressed={active}
                     onClick={() => applyShortcut(s.startDate, s.endDate)}
-                    className={`min-h-[36px] px-3 rounded-full text-xs font-medium border transition-colors ${
+                    className={`min-h-[44px] px-3.5 rounded-full text-xs font-medium border transition-colors ${
                       active
                         ? 'bg-zinc-950 text-zinc-50 border-zinc-950 dark:bg-zinc-50 dark:text-zinc-950 dark:border-zinc-50'
                         : 'bg-zinc-100 dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:border-zinc-400 dark:hover:border-zinc-600'

@@ -79,13 +79,13 @@ const GoalCard: React.FC<{
             </p>
           )}
           {res.habitMissing && (
-            <p className="inline-flex items-center gap-1.5 text-[11px] font-medium text-zinc-700 dark:text-zinc-300">
+            <p className="inline-flex flex-wrap items-center gap-1.5 text-[11px] font-medium text-zinc-700 dark:text-zinc-300">
               <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span>Hábito removido</span>
               <button
                 type="button"
                 onClick={() => onEdit(goal)}
-                className="underline hover:text-zinc-950 dark:hover:text-zinc-50"
+                className="min-h-[44px] px-2 inline-flex items-center underline hover:text-zinc-950 dark:hover:text-zinc-50 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950 dark:focus-visible:ring-zinc-50"
               >
                 Editar
               </button>
@@ -97,11 +97,11 @@ const GoalCard: React.FC<{
           )}
         </div>
 
-        {/* Badge alcançada */}
-        {res.reached && (
+        {/* Badge alcançada / cumprida nesta semana */}
+        {res.reached && res.group !== 'ended' && (
           <span className="shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-full text-[10px] font-mono uppercase tracking-wider bg-zinc-950 text-zinc-50 dark:bg-zinc-50 dark:text-zinc-950">
             <Check className="w-3 h-3" aria-hidden="true" />
-            Alcançada
+            {goal.cadence === 'week' ? 'Cumprida nesta semana' : 'Alcançada'}
           </span>
         )}
       </div>
@@ -130,7 +130,7 @@ const GoalCard: React.FC<{
               style={{ width: `${res.percent}%` }}
             />
           </div>
-          {goal.cadence === 'week' && res.weeksTotal > 0 && (
+          {goal.cadence === 'week' && res.weeksTotal > 0 && res.group !== 'ended' && (
             <p className="text-[11px] font-mono text-zinc-600 dark:text-zinc-400">
               {res.weeksMet} de {res.weeksTotal} {res.weeksTotal === 1 ? 'semana cumprida' : 'semanas cumpridas'}
             </p>
@@ -276,8 +276,9 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
         <div className="flex items-center gap-1 p-1 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs font-medium">
           <button
             type="button"
+            aria-pressed={filter === 'active'}
             onClick={() => setFilter('active')}
-            className={`px-3 py-1.5 rounded-lg transition-colors ${
+            className={`min-h-[44px] px-3 py-1.5 rounded-lg transition-colors ${
               filter === 'active'
                 ? 'bg-white dark:bg-zinc-800 text-zinc-950 dark:text-zinc-50 shadow-xs font-semibold'
                 : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
@@ -287,8 +288,9 @@ export const GoalsView: React.FC<GoalsViewProps> = ({
           </button>
           <button
             type="button"
+            aria-pressed={filter === 'archived'}
             onClick={() => setFilter('archived')}
-            className={`px-3 py-1.5 rounded-lg transition-colors ${
+            className={`min-h-[44px] px-3 py-1.5 rounded-lg transition-colors ${
               filter === 'archived'
                 ? 'bg-white dark:bg-zinc-800 text-zinc-950 dark:text-zinc-50 shadow-xs font-semibold'
                 : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'

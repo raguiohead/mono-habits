@@ -109,16 +109,15 @@ export const ManageHabits: React.FC<ManageHabitsProps> = ({
     <div className="space-y-6">
       {/* Seletor Hábitos | Metas */}
       <div
-        role="tablist"
+        role="group"
         aria-label="Seção de hábitos e metas"
         className="inline-flex items-center gap-1 p-1 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs font-medium"
       >
         <button
           type="button"
-          role="tab"
-          aria-selected={section === 'habits'}
+          aria-pressed={section === 'habits'}
           onClick={() => setSection('habits')}
-          className={`min-h-[36px] px-4 rounded-lg transition-colors ${
+          className={`min-h-[44px] px-4 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950 dark:focus-visible:ring-zinc-50 ${
             section === 'habits'
               ? 'bg-white dark:bg-zinc-800 text-zinc-950 dark:text-zinc-50 shadow-xs font-semibold'
               : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
@@ -128,10 +127,9 @@ export const ManageHabits: React.FC<ManageHabitsProps> = ({
         </button>
         <button
           type="button"
-          role="tab"
-          aria-selected={section === 'goals'}
+          aria-pressed={section === 'goals'}
           onClick={() => setSection('goals')}
-          className={`min-h-[36px] px-4 rounded-lg transition-colors ${
+          className={`min-h-[44px] px-4 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950 dark:focus-visible:ring-zinc-50 ${
             section === 'goals'
               ? 'bg-white dark:bg-zinc-800 text-zinc-950 dark:text-zinc-50 shadow-xs font-semibold'
               : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
