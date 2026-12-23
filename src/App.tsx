@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { HabitsProvider, useHabits } from '@/context/HabitsContext';
 import { TasksProvider } from '@/context/TasksContext';
 import { CalendarProvider } from '@/context/CalendarContext';
@@ -59,6 +59,14 @@ const MainContent: React.FC = () => {
   // Estatística anônima (só com consentimento): qual aba foi aberta
   useEffect(() => {
     logUsage('screen_view', { tab: activeTab });
+  }, [activeTab]);
+  // Voltar ao topo apenas ao trocar de aba (reabrir a mesma não altera o scroll)
+  const prevTabRef = useRef(activeTab);
+  useEffect(() => {
+    if (prevTabRef.current !== activeTab) {
+      prevTabRef.current = activeTab;
+      window.scrollTo(0, 0);
+    }
   }, [activeTab]);
   const [editingHabit, setEditingHabit] = useState<Habit | null>(null);
   const [detailHabitId, setDetailHabitId] = useState<string | null>(null);
