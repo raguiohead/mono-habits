@@ -1,0 +1,257 @@
+import { describe, expect, it } from 'vitest';
+import { type Goal } from '@/types/goal';
+import { type Habit, type LogsMap, type ProgressMap, type SlipsMap } from '@/types/habit';
+import {
+  computeGoalProgress,
+  detachHabitFromGoals,
+  formatGoalDeadline,
+  formatGoalValue,
+  getGoalDateShortcuts,
+  mergeGoals,
+  normalizeGoal,
+  toFirestoreGoal
+} from '@/lib/goals';
+
+const makeHabit = (overrides: Partial<Habit> = {}): Habit => ({
+  id: 'h-read',
+  title: 'Leitura',
+  category: 'Intelecto',
+  icon: 'book',
+  frequency: [0, 1, 2, 3, 4, 5, 6],
+  createdAt: new Date(2026, 0, 1).getTime(),
+  ...overrides
+});
+
+const makeGoal = (overrides: Partial<Goal> = {}): Goal => ({
+  id: 'g-1',
+  title: '12 livros no ano',
+  kind: 'manual',
+  target: 12,
+  unit: 'livros',
+  current: 0,
+  startDate: '2026-01-01',
+  endDate: '2026-12-31',
+  createdAt: 1000,
+  updatedAt: 1000,
+  ...overrides
+});
+
+describe('normalizeGoal e toFirestoreGoal', () => {
+  it('valida cada tipo e rejeita dados inválidos', () => {
+    expect(normalizeGoal(null)).toBeNull();
+    expect(normalizeGoal({ ...makeGoal(), title: '   ' })).toBeNull();
+    expect(normalizeGoal({ ...makeGoal(), startDate: '2026-12-31', endDate: '2026-01-01' })).toBeNull();
+    expect(normalizeGoal({ ...makeGoal(), kind: 'manual', target: undefined })).toBeNull();
+    expect(normalizeGoal({ ...makeGoal(), kind: 'unknown' })).toBeNull();
+
+    const intention = normalizeGoal({
+      id: 'g-int',
+      title: 'Preferir alimentos in natura',
+      kind: 'intention',
+      startDate: '2026-01-01',
+      endDate: '2026-12-31',
+      createdAt: 10,
+      updatedAt: 20
+    });
+    expect(intention).not.toBeNull();
+    expect(intention?.target).toBeUndefined();
+
+    const manual = normalizeGoal(makeGoal({ current: 5, unit: '  livros muito longo mesmo  ' }));
+    expect(manual?.unit?.length).toBeLessThanOrEqual(12);
+    expect(toFirestoreGoal(manual!)).not.toHaveProperty('cadence');
+  });
+});
+
+describe('computeGoalProgress', () => {
+  const today = new Date(2026, 5, 10); // quarta, 10/06/2026
+
+  it('manual: calcula percentual limitado a 100 mostrando valor real e ritmo gentil', () => {
+    const goal = makeGoal({ current: 5, target: 12 });
+    const res = computeGoalProgress(goal, [], {}, {}, {}, today);
+    expect(res.current).toBe(5);
+    expect(res.percent).toBe(42);
+    expect(res.reached).toBe(false);
+    expect(res.group).toBe('active');
+    expect(res.pace).toBe('on-track'); // ~44% do ano, floor(0.44 * 12) = 5
+
+    const behind = computeGoalProgress(makeGoal({ current: 4, target: 12 }), [], {}, {}, {}, today);
+    expect(behind.pace).toBe('behind');
+
+    const over = computeGoalProgress(makeGoal({ current: 15, target: 12 }), [], {}, {}, {}, today);
+    expect(over.current).toBe(15);
+    expect(over.percent).toBe(100);
+    expect(over.reached).toBe(true);
+    expect(over.group).toBe('done');
+    expect(over.pace).toBeNull();
+  });
+
+  it('habit-days (total): ignora datas futuras e dias fora do período', () => {
+    const habit = makeHabit({ id: 'h-ex' });
+    const logs: LogsMap = {
+      '2025-12-31': ['h-ex'], // antes de startDate
+      '2026-06-08': ['h-ex'], // dentro
+      '2026-06-09': ['h-ex'], // dentro
+      '2026-06-10': ['h-ex'], // hoje
+      '2026-06-11': ['h-ex'] // futuro — não conta!
+    };
+    const goal = makeGoal({
+      kind: 'habit-days',
+      habitId: 'h-ex',
+      cadence: 'total',
+      target: 10
+    });
+    const res = computeGoalProgress(goal, [habit], logs, {}, {}, today);
+    expect(res.current).toBe(3);
+  });
+
+  it('habit-days (week): conta semana atual (seg-dom) e semanas cumpridas', () => {
+    const habit = makeHabit({ id: 'h-ex' });
+    // Semana 01/06 a 07/06: 2 dias (cumprida)
+    // Semana 08/06 a 14/06 (atual, hoje é 10/06): 1 dia (+ 1 futuro ignorado)
+    const logs: LogsMap = {
+      '2026-06-01': ['h-ex'],
+      '2026-06-03': ['h-ex'],
+      '2026-06-09': ['h-ex'],
+      '2026-06-12': ['h-ex'] // futuro
+    };
+    const goal = makeGoal({
+      kind: 'habit-days',
+      habitId: 'h-ex',
+      cadence: 'week',
+      target: 2,
+      startDate: '2026-06-01',
+      endDate: '2026-06-30'
+    });
+    const res = computeGoalProgress(goal, [habit], logs, {}, {}, today);
+    expect(res.currentWeekKey).toBe('2026-06-08');
+    expect(res.current).toBe(1);
+    expect(res.reached).toBe(false);
+    expect(res.weeksMet).toBe(1);
+    expect(res.weeksTotal).toBe(2);
+    expect(res.pace).toBeNull(); // ritmo só para total
+  });
+
+  it('habit-amount (week): soma progresso diário dentro da semana e respeita privacidade na formatação', () => {
+    const habit = makeHabit({
+      id: 'h-ex',
+      amountGoal: { type: 'minutes', target: 30 }
+    });
+    const progress: ProgressMap = {
+      '2026-06-08': { 'h-ex': 45 },
+      '2026-06-09': { 'h-ex': 45 },
+      '2026-06-11': { 'h-ex': 60 } // futuro
+    };
+    const goal = makeGoal({
+      kind: 'habit-amount',
+      habitId: 'h-ex',
+      cadence: 'week',
+      target: 150,
+      startDate: '2026-06-01',
+      endDate: '2026-12-31'
+    });
+    const res = computeGoalProgress(goal, [habit], {}, progress, {}, today);
+    expect(res.current).toBe(90);
+    expect(res.percent).toBe(60);
+    expect(formatGoalValue(goal, res, habit, false)).toBe('90 de 150 min esta semana');
+    expect(formatGoalValue(goal, res, habit, true)).toBe('90 de 150 esta semana');
+  });
+
+  it('hábito a evitar: habit-days conta dias limpos dentro do período', () => {
+    const avoidHabit = makeHabit({
+      id: 'h-avoid',
+      kind: 'avoid',
+      createdAt: new Date(2026, 5, 1).getTime()
+    });
+    const slips: SlipsMap = {
+      '2026-06-03': ['h-avoid'],
+      '2026-06-07': ['h-avoid']
+    };
+    const goal = makeGoal({
+      kind: 'habit-days',
+      habitId: 'h-avoid',
+      cadence: 'total',
+      target: 30,
+      startDate: '2026-06-01',
+      endDate: '2026-06-30'
+    });
+    // De 01/06 a 10/06 = 10 dias, menos 2 escorregões = 8 dias limpos
+    const res = computeGoalProgress(goal, [avoidHabit], {}, {}, slips, today);
+    expect(res.current).toBe(8);
+    expect(formatGoalValue(goal, res, avoidHabit, false)).toBe('8 de 30 dias limpos');
+  });
+
+  it('hábito arquivado mantém vínculo; hábito excluído marca habitMissing sem apagar meta', () => {
+    const archived = makeHabit({ id: 'h-arch', archived: true });
+    const goal = makeGoal({
+      kind: 'habit-days',
+      habitId: 'h-arch',
+      cadence: 'total',
+      target: 5
+    });
+    const withArchived = computeGoalProgress(goal, [archived], { '2026-06-08': ['h-arch'] }, {}, {}, today);
+    expect(withArchived.habitMissing).toBe(false);
+    expect(withArchived.current).toBe(1);
+
+    const { next, changed } = detachHabitFromGoals([goal], 'h-arch', 9999);
+    expect(changed).toHaveLength(1);
+    expect(next[0].habitId).toBeUndefined();
+    expect(next[0].title).toBe(goal.title);
+    expect(next[0].endDate).toBe(goal.endDate);
+    expect(next[0].updatedAt).toBe(9999);
+
+    const afterDelete = computeGoalProgress(next[0], [], {}, {}, {}, today);
+    expect(afterDelete.habitMissing).toBe(true);
+    expect(afterDelete.current).toBe(0);
+  });
+
+  it('intention e encerramento de período', () => {
+    const intention = makeGoal({
+      kind: 'intention',
+      target: undefined,
+      unit: undefined,
+      current: undefined,
+      endDate: '2026-05-01'
+    });
+    const endedRes = computeGoalProgress(intention, [], {}, {}, {}, today);
+    expect(endedRes.group).toBe('ended');
+    expect(endedRes.remainingDays).toBe(0);
+
+    const doneRes = computeGoalProgress({ ...intention, doneAt: 500 }, [], {}, {}, {}, today);
+    expect(doneRes.group).toBe('done');
+    expect(doneRes.reached).toBe(true);
+  });
+});
+
+describe('mergeGoals (login/sync LWW sem duplicar nem perder)', () => {
+  it('mantém metas exclusivas de cada lado e resolve conflito pelo updatedAt mais recente', () => {
+    const local = [
+      makeGoal({ id: 'g-local', title: 'Só local', updatedAt: 100 }),
+      makeGoal({ id: 'g-shared', title: 'Versão local', updatedAt: 300 })
+    ];
+    const remote = [
+      makeGoal({ id: 'g-remote', title: 'Só nuvem', updatedAt: 150 }),
+      makeGoal({ id: 'g-shared', title: 'Versão nuvem', updatedAt: 200 })
+    ];
+
+    const merged = mergeGoals(local, remote);
+    expect(merged).toHaveLength(3);
+    expect(merged.find((g) => g.id === 'g-local')?.title).toBe('Só local');
+    expect(merged.find((g) => g.id === 'g-remote')?.title).toBe('Só nuvem');
+    expect(merged.find((g) => g.id === 'g-shared')?.title).toBe('Versão local');
+
+    const withRemoval = mergeGoals(local, [], new Set(['g-local']));
+    expect(withRemoval.some((g) => g.id === 'g-local')).toBe(false);
+  });
+});
+
+describe('atalhos e texto de prazo', () => {
+  it('gera Este ano, Próximo ano e Este trimestre', () => {
+    const shortcuts = getGoalDateShortcuts(new Date(2026, 5, 10));
+    expect(shortcuts).toEqual([
+      { id: 'this-year', label: 'Este ano', startDate: '2026-01-01', endDate: '2026-12-31' },
+      { id: 'next-year', label: 'Próximo ano', startDate: '2027-01-01', endDate: '2027-12-31' },
+      { id: 'this-quarter', label: 'Este trimestre', startDate: '2026-04-01', endDate: '2026-06-30' }
+    ]);
+    expect(formatGoalDeadline(makeGoal({ startDate: '2026-06-01', endDate: '2026-06-10' }), new Date(2026, 5, 10))).toBe('Encerra hoje');
+  });
+});
