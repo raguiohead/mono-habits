@@ -9,6 +9,7 @@ import {
   getGoalDateShortcuts,
   mergeGoals,
   normalizeGoal,
+  reconcileGoalsSnapshot,
   toFirestoreGoal
 } from '@/lib/goals';
 
@@ -253,5 +254,168 @@ describe('atalhos e texto de prazo', () => {
       { id: 'this-quarter', label: 'Este trimestre', startDate: '2026-04-01', endDate: '2026-06-30' }
     ]);
     expect(formatGoalDeadline(makeGoal({ startDate: '2026-06-01', endDate: '2026-06-10' }), new Date(2026, 5, 10))).toBe('Encerra hoje');
+  });
+});
+
+describe('reconcileGoalsSnapshot (decisão pura de sync)', () => {
+  it('primeira entrada com metas locais: mescla local -> nuvem e só marca migrado fora do cache', () => {
+    const local = [makeGoal({ id: 'g-loc', updatedAt: 100 })];
+    const remote = [makeGoal({ id: 'g-rem', updatedAt: 200 })];
+
+    const fromServer = reconcileGoalsSnapshot({
+      uid: 'u1',
+      lastSyncedUid: null,
+      hasMigrated: false,
+      fromCache: false,
+      localGoals: local,
+      remoteGoals: remote,
+      pending: { upserts: {}, deletes: {} },
+      isInitialSnapshot: true
+    });
+    expect(fromServer.discardLocal).toBe(false);
+    expect(fromServer.nextLocal).toHaveLength(2);
+    expect(fromServer.toUpload.map((g) => g.id)).toEqual(['g-loc']);
+    expect(fromServer.markMigrated).toBe(true);
+    expect(fromServer.nextPending.upserts['g-loc']).toBe(100);
+  });
+
+  it('snapshot do cache vazio: não apaga metas locais nem marca migração', () => {
+    const local = [makeGoal({ id: 'g-loc', updatedAt: 100 })];
+    const res = reconcileGoalsSnapshot({
+      uid: 'u1',
+      lastSyncedUid: 'u1',
+      hasMigrated: false,
+      fromCache: true,
+      localGoals: local,
+      remoteGoals: [],
+      pending: { upserts: {}, deletes: {} },
+      isInitialSnapshot: true
+    });
+    expect(res.ignoredEmptyCache).toBe(true);
+    expect(res.nextLocal).toEqual(local);
+    expect(res.toUpload).toEqual([]);
+    expect(res.markMigrated).toBe(false);
+  });
+
+  it('meta excluída em outro aparelho: após migração, NÃO ressuscita', () => {
+    const local = [
+      makeGoal({ id: 'g-keep', updatedAt: 100 }),
+      makeGoal({ id: 'g-deleted-elsewhere', updatedAt: 100 })
+    ];
+    const remote = [makeGoal({ id: 'g-keep', updatedAt: 100 })];
+
+    const res = reconcileGoalsSnapshot({
+      uid: 'u1',
+      lastSyncedUid: 'u1',
+      hasMigrated: true,
+      fromCache: false,
+      localGoals: local,
+      remoteGoals: remote,
+      removedRemoteIds: new Set(['g-deleted-elsewhere']),
+      pending: { upserts: {}, deletes: {} },
+      isInitialSnapshot: true
+    });
+    expect(res.nextLocal.map((g) => g.id)).toEqual(['g-keep']);
+    expect(res.toUpload).toEqual([]);
+  });
+
+  it('meta criada ou editada sem internet: pending.upserts preserva e agenda reenvio', () => {
+    const local = [makeGoal({ id: 'g-offline', updatedAt: 500 })];
+    const res = reconcileGoalsSnapshot({
+      uid: 'u1',
+      lastSyncedUid: 'u1',
+      hasMigrated: true,
+      fromCache: false,
+      localGoals: local,
+      remoteGoals: [],
+      pending: { upserts: { 'g-offline': 500 }, deletes: {} },
+      isInitialSnapshot: false
+    });
+    expect(res.nextLocal.map((g) => g.id)).toEqual(['g-offline']);
+    expect(res.toUpload.map((g) => g.id)).toEqual(['g-offline']);
+    expect(res.nextPending.upserts['g-offline']).toBe(500);
+  });
+
+  it('exclusão pendente sem internet: mantém removida e reenvia delete', () => {
+    const remote = [makeGoal({ id: 'g-del', updatedAt: 100 })];
+    const res = reconcileGoalsSnapshot({
+      uid: 'u1',
+      lastSyncedUid: 'u1',
+      hasMigrated: true,
+      fromCache: false,
+      localGoals: [],
+      remoteGoals: remote,
+      pending: { upserts: {}, deletes: { 'g-del': 300 } },
+      isInitialSnapshot: false
+    });
+    expect(res.nextLocal).toEqual([]);
+    expect(res.toDelete).toEqual(['g-del']);
+    expect(res.nextPending.deletes['g-del']).toBe(300);
+  });
+
+  it('edição concorrente: servidor mais recente vence e limpa pendência', () => {
+    const local = [makeGoal({ id: 'g-1', title: 'Local', updatedAt: 200 })];
+    const remote = [makeGoal({ id: 'g-1', title: 'Remoto novo', updatedAt: 400 })];
+    const res = reconcileGoalsSnapshot({
+      uid: 'u1',
+      lastSyncedUid: 'u1',
+      hasMigrated: true,
+      fromCache: false,
+      localGoals: local,
+      remoteGoals: remote,
+      pending: { upserts: { 'g-1': 200 }, deletes: {} },
+      isInitialSnapshot: false
+    });
+    expect(res.nextLocal[0].title).toBe('Remoto novo');
+    expect(res.toUpload).toEqual([]);
+    expect(res.nextPending.upserts['g-1']).toBeUndefined();
+  });
+
+  it('conta diferente: descarta metas locais e não envia para a nova conta', () => {
+    const local = [makeGoal({ id: 'g-old-user', updatedAt: 999 })];
+    const remote = [makeGoal({ id: 'g-new-user', updatedAt: 100 })];
+    const res = reconcileGoalsSnapshot({
+      uid: 'u2',
+      lastSyncedUid: 'u1',
+      hasMigrated: false,
+      fromCache: false,
+      localGoals: local,
+      remoteGoals: remote,
+      pending: { upserts: { 'g-old-user': 999 }, deletes: {} },
+      isInitialSnapshot: true
+    });
+    expect(res.discardLocal).toBe(true);
+    expect(res.nextLocal.map((g) => g.id)).toEqual(['g-new-user']);
+    expect(res.toUpload).toEqual([]);
+    expect(res.nextPending).toEqual({ upserts: {}, deletes: {} });
+  });
+
+  it('meta semanal encerrada mostra semanas cumpridas em vez de "esta semana"', () => {
+    const habit = makeHabit({ id: 'h-ex', amountGoal: { type: 'minutes', target: 30 } });
+    const goal = makeGoal({
+      kind: 'habit-amount',
+      habitId: 'h-ex',
+      cadence: 'week',
+      target: 150,
+      startDate: '2026-05-01',
+      endDate: '2026-05-31'
+    });
+    const res = computeGoalProgress(goal, [habit], {}, {}, {}, new Date(2026, 5, 10));
+    expect(res.group).toBe('ended');
+    expect(formatGoalValue(goal, res, habit, false)).toContain('semanas cumpridas');
+    expect(formatGoalValue(goal, res, habit, false)).not.toContain('esta semana');
+  });
+
+  it('meta manual com doneAt antigo reabre se alvo aumenta acima do progresso', () => {
+    const goal = makeGoal({
+      kind: 'manual',
+      current: 12,
+      target: 24,
+      doneAt: undefined
+    });
+    const res = computeGoalProgress(goal, [], {}, {}, {}, new Date(2026, 5, 10));
+    expect(res.reached).toBe(false);
+    expect(res.group).toBe('active');
+    expect(res.percent).toBe(50);
   });
 });
