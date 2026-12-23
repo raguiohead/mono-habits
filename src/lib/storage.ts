@@ -759,6 +759,8 @@ export function clearLocalUserData(): void {
       SLIPS_STORAGE_KEY,
       LOCK_STORAGE_KEY, // "apagar dados deste dispositivo" também remove o bloqueio (saída para quem esqueceu o PIN)
       TASKS_STORAGE_KEY,
+      GOALS_STORAGE_KEY,
+      GOALS_PENDING_KEY,
       CALENDAR_STORAGE_KEY,
       POMO_SESSIONS_KEY,
       POMO_SETTINGS_KEY,
