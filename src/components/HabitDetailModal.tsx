@@ -33,7 +33,7 @@ import { HIDDEN_TITLE } from '@/lib/discreet';
 import { PERIOD_LABEL, normalizePeriod } from '@/lib/periods';
 import { hasWeeklyTarget, isScheduledOn, targetForWeek, weekStartKey } from '@/lib/weekly';
 import { isValidTime } from '@/lib/settings';
-import { countTotalCompletions } from '@/lib/monolith';
+import { countHabitCompletions } from '@/lib/monolith';
 import { pluralWord } from '@/lib/pluralize';
 
 interface HabitDetailModalProps {
@@ -107,12 +107,7 @@ const HabitDetailBody: React.FC<{
   const weeklyTarget = hasWeeklyTarget(habit)
     ? targetForWeek(habit, weekStartKey(selectedDate)) ?? habit.weeklyTarget ?? 0
     : null;
-  const totalCheckIns = countTotalCompletions(
-    avoid && habit.archived ? [{ ...habit, archived: false }] : [habit],
-    logs,
-    slips,
-    now
-  );
+  const totalCheckIns = countHabitCompletions(habit, logs, slips, now);
 
   const handleToggleDay = () => {
     if (avoid) return;
