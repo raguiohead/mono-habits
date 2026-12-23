@@ -4,6 +4,8 @@ import { modalStack } from '@/lib/modalStack';
 interface ModalShellProps {
   labelledBy: string;
   onClose: () => void;
+  /** Ação opcional para Voltar/Esc quando há etapa interna (clique no fundo continua usando onClose) */
+  onBack?: () => void;
   children: React.ReactNode;
   /** Classes de largura máxima do painel (padrão: max-w-md) */
   widthClass?: string;
@@ -21,14 +23,18 @@ interface ModalShellProps {
 export const ModalShell: React.FC<ModalShellProps> = ({
   labelledBy,
   onClose,
+  onBack,
   children,
   widthClass = 'sm:max-w-md',
   placement = 'sheet',
   scrollLayout = 'panel'
 }) => {
   const panelRef = useRef<HTMLDivElement>(null);
+  const toastHostRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  const onBackRef = useRef(onBack);
+  onBackRef.current = onBack;
 
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
@@ -43,12 +49,13 @@ export const ModalShell: React.FC<ModalShellProps> = ({
       focusables()[0]?.focus();
     }
 
-    const stackHandle = modalStack.register(() => onCloseRef.current());
+    const handleDismiss = () => (onBackRef.current ?? onCloseRef.current)();
+    const stackHandle = modalStack.register(handleDismiss, toastHostRef.current);
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         if (!e.defaultPrevented && stackHandle.isTop()) {
-          onCloseRef.current();
+          handleDismiss();
         }
         return;
       }
@@ -98,6 +105,8 @@ export const ModalShell: React.FC<ModalShellProps> = ({
         } border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121215] text-zinc-950 dark:text-zinc-50 shadow-2xl`}
       >
         {children}
+        {/* Portal do Toast dentro do diálogo para manter role="status" e ação no foco/árvore acessível */}
+        <div ref={toastHostRef} data-modal-toast-host="" />
       </div>
     </div>
   );

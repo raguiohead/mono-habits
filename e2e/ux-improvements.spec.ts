@@ -133,16 +133,28 @@ test.describe('Melhorias de UX 2.0', () => {
     await expect(dialog.getByRole('radiogroup', { name: 'Destino de Tarefa da noite' }).getByRole('radio', { name: 'Amanhã' })).toHaveAttribute('aria-checked', 'true');
   });
 
-  test('item 7: arquivar hábito exibe aviso com Desfazer e restaura ao clicar', async ({ page }) => {
+  test('item 7: arquivar hábito exibe aviso com Desfazer dentro do modal sem cobrir Excluir e restaura ao clicar', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
     await openWithExamples(page);
 
     await page.getByRole('button', { name: 'Ver detalhes de Ler 20 páginas de um livro' }).first().click();
     const detail = page.getByRole('dialog');
     await detail.getByRole('button', { name: 'Arquivar' }).click();
 
-    await expect(page.getByText('Hábito arquivado.')).toBeVisible();
-    await page.getByRole('button', { name: 'Desfazer' }).click();
-    await expect(page.getByText('Hábito restaurado.')).toBeVisible();
+    const toast = detail.getByRole('status', { name: 'Notificações' });
+    await expect(toast).toBeVisible();
+    await expect(toast).toContainText('Hábito arquivado.');
+    const undoBtn = detail.getByRole('button', { name: 'Desfazer' });
+    await expect(undoBtn).toBeVisible();
+
+    const toastBox = await toast.boundingBox();
+    const deleteBox = await detail.getByRole('button', { name: 'Excluir', exact: true }).boundingBox();
+    expect(toastBox).toBeTruthy();
+    expect(deleteBox).toBeTruthy();
+    expect(toastBox!.y + toastBox!.height).toBeLessThan(deleteBox!.y);
+
+    await undoBtn.click();
+    await expect(detail.getByText('Hábito restaurado.')).toBeVisible();
     await expect(page.getByText('HÁBITOS DO DIA (4)')).toBeVisible();
   });
 
@@ -210,5 +222,13 @@ test.describe('Melhorias de UX 2.0', () => {
     await expect.poll(() => page.evaluate(() => document.documentElement.classList.contains('dark'))).toBe(false);
     await themeGroup.getByRole('radio', { name: 'Escuro' }).click();
     await expect.poll(() => page.evaluate(() => document.documentElement.classList.contains('dark'))).toBe(true);
+
+    // Escape volta da seção para o menu principal preservando o foco; segundo Escape fecha Configurações
+    await page.keyboard.press('Escape');
+    const settingsDialog = page.getByRole('dialog', { name: 'Configurações' });
+    await expect(settingsDialog).toBeVisible();
+    await expect(settingsDialog.getByRole('button', { name: /Aparência e acessibilidade/i })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
   });
 });

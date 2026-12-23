@@ -86,6 +86,75 @@ describe('modalStack', () => {
     expect(stack.closeTop()).toBe(false);
     expect(stack.size()).toBe(0);
   });
+
+  it('expõe o toastHost da janela do topo e notifica assinantes ao mudar', () => {
+    const stack = createModalStack();
+    const listener = vi.fn();
+    const unsubscribe = stack.subscribe(listener);
+
+    const hostA = { id: 'a' } as unknown as HTMLElement;
+    const hostB = { id: 'b' } as unknown as HTMLElement;
+
+    expect(stack.getTopToastHost()).toBeNull();
+
+    const hA = stack.register(() => {}, hostA);
+    expect(stack.getTopToastHost()).toBe(hostA);
+    expect(listener).toHaveBeenCalledTimes(1);
+
+    // Modal sem host no topo cai para o host do modal abaixo
+    const hNoHost = stack.register(() => {});
+    expect(stack.getTopToastHost()).toBe(hostA);
+    expect(listener).toHaveBeenCalledTimes(2);
+
+    // Definir o mesmo host não notifica em duplicidade
+    hNoHost.setToastHost(null);
+    expect(listener).toHaveBeenCalledTimes(2);
+
+    hNoHost.setToastHost(hostB);
+    expect(stack.getTopToastHost()).toBe(hostB);
+    expect(listener).toHaveBeenCalledTimes(3);
+
+    hNoHost.remove();
+    expect(stack.getTopToastHost()).toBe(hostA);
+    expect(listener).toHaveBeenCalledTimes(4);
+
+    hA.remove();
+    expect(stack.getTopToastHost()).toBeNull();
+    expect(listener).toHaveBeenCalledTimes(5);
+
+    // Remover de novo não notifica
+    hA.remove();
+    expect(listener).toHaveBeenCalledTimes(5);
+
+    unsubscribe();
+    const hC = stack.register(() => {}, hostA);
+    expect(listener).toHaveBeenCalledTimes(5);
+    hC.remove();
+  });
+
+  it('permite voltar uma etapa interna antes de fechar a janela no segundo Voltar', () => {
+    const stack = createModalStack();
+    let step: 'main' | 'section' = 'section';
+    const closeModal = vi.fn();
+    const handleDismiss = () => {
+      if (step === 'section') {
+        step = 'main';
+      } else {
+        closeModal();
+      }
+    };
+
+    const handle = stack.register(handleDismiss);
+    expect(stack.closeTop()).toBe(true);
+    expect(step).toBe('main');
+    expect(closeModal).not.toHaveBeenCalled();
+
+    expect(stack.closeTop()).toBe(true);
+    expect(closeModal).toHaveBeenCalledTimes(1);
+
+    handle.remove();
+    expect(stack.size()).toBe(0);
+  });
 });
 
 describe('androidBackButton', () => {
