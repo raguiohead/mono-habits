@@ -48,6 +48,27 @@ export const FAQ: FaqItem[] = [
       'Ao criar ou editar o hábito, escolha "Meta semanal" em vez de dias fixos. A semana vai de segunda a domingo e a ofensiva passa a contar semanas cumpridas. Mudar a meta vale a partir da próxima semana.'
   },
   {
+    id: 'metas-longo-prazo',
+    category: 'habitos',
+    question: 'Como funcionam as Metas de longo prazo?',
+    answer:
+      'Na aba Hábitos, toque em Metas para criar objetivos com prazo (como 12 livros no ano ou 150 min por semana). Há 4 tipos: "Eu conto" (botões − e +), "Contar dias do hábito", "Somar quantidade do hábito" e "Só uma intenção" (sem número). As metas ligadas a hábitos atualizam sozinhas.'
+  },
+  {
+    id: 'metas-excluir-habito',
+    category: 'habitos',
+    question: 'O que acontece com uma meta se eu arquivar ou excluir o hábito ligado?',
+    answer:
+      'Se o hábito for arquivado, a meta mantém o vínculo e o histórico. Se for excluído, a meta não some: ela continua com o título e o prazo, mostra que o hábito foi removido e permite editar para escolher outro hábito.'
+  },
+  {
+    id: 'metas-ritmo',
+    category: 'habitos',
+    question: 'O que significa "No ritmo" ou "Atrás do ritmo" em uma meta?',
+    answer:
+      'Para metas acumuladas no período total, comparamos o seu progresso com o tempo que já passou entre a data de início e o fim. É apenas uma referência gentil para você saber como está indo, sem perder nada se precisar ajustar o passo.'
+  },
+  {
     id: 'evitar',
     category: 'habitos',
     question: 'Como funcionam os hábitos a evitar?',
@@ -150,7 +171,7 @@ export const FAQ: FaqItem[] = [
     category: 'pomo',
     question: 'Como criar uma tarefa rápido?',
     answer:
-      'Toque no + da barra inferior e escolha Tarefa, ou segure o ícone do app no Android e toque em "Nova tarefa". Escreva do jeito que falaria: "ligar para o banco amanhã 19h 2p" vira uma tarefa para amanhã às 19:00 com 2 pomos. O app entende hoje, amanhã, dias da semana, datas (18/12) e horários (19h, às 7).'
+      'No celular, toque no + da barra inferior e escolha Tarefa, ou segure o ícone do app no Android e toque em "Nova tarefa". No computador, clique em "Novo hábito ou tarefa" na barra lateral ou pressione N. Escreva do jeito que falaria: "ligar para o banco amanhã 19h 2p" vira uma tarefa para amanhã às 19:00 com 2 pomos. O app entende hoje, amanhã, dias da semana, datas (18/12) e horários (19h, às 7).'
   },
   {
     id: 'conta-precisa',

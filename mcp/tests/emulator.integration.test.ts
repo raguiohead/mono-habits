@@ -11,6 +11,7 @@ import { connectFirestoreEmulator, doc, getDoc, getFirestore } from 'firebase/fi
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { calculateStreak, getHabitsForDate } from '@/lib/analytics';
 import { getEffectiveCompletedIds } from '@/lib/avoid';
+import { computeGoalProgress, normalizeGoal } from '@/lib/goals';
 import { monolithState } from '@/lib/monolith';
 import { normalizeTask } from '@/lib/tasks';
 import { APP_ID } from '../src/config.js';
@@ -194,6 +195,86 @@ describe('Integração MCP com Emuladores Firebase (Auth + Firestore + firestore
     // 6. Isolamento: usuário B não enxerga nem altera dados do usuário A
     await expect(
       getDoc(doc(dbB, 'artifacts', APP_ID, 'users', uidA, 'habits', simpleId))
+    ).rejects.toMatchObject({ code: 'permission-denied' });
+  });
+
+  it('grava, atualiza, arquiva e restaura metas aceitas pelas regras reais e isoladas por usuário', async () => {
+    const habitRes = parseJson(
+      await clientA.callTool({
+        name: 'create_habit',
+        arguments: { title: 'Ler', icon: 'book', today: '2026-12-19' }
+      })
+    );
+    const habitId = (habitRes.habit as { id: string }).id;
+    await clientA.callTool({ name: 'check_in_habit', arguments: { habitId, date: '2026-12-20' } });
+
+    const createdAuto = parseJson(
+      await clientA.callTool({
+        name: 'create_goal',
+        arguments: {
+          title: 'Ler 5 dias',
+          kind: 'habit-days',
+          habitId,
+          target: 5,
+          cadence: 'total',
+          startDate: '2026-12-01',
+          endDate: '2026-12-31',
+          today: '2026-12-20'
+        }
+      })
+    );
+    const autoGoalId = (createdAuto.goal as { id: string }).id;
+    expect((createdAuto.goal as { progress: { current: number } }).progress.current).toBe(1);
+
+    const createdManual = parseJson(
+      await clientA.callTool({
+        name: 'create_goal',
+        arguments: {
+          title: 'Livros 2026',
+          kind: 'manual',
+          target: 12,
+          current: 11,
+          unit: 'livros',
+          startDate: '2026-01-01',
+          endDate: '2026-12-31',
+          today: '2026-12-20'
+        }
+      })
+    );
+    const manualGoal = createdManual.goal as { id: string; createdAt: number; updatedAt: number };
+
+    const doneRes = parseJson(
+      await clientA.callTool({
+        name: 'set_goal_progress',
+        arguments: { goalId: manualGoal.id, current: 12, today: '2026-12-20' }
+      })
+    );
+    expect((doneRes.goal as { doneAt?: number; createdAt: number; updatedAt: number }).doneAt).toBeTypeOf('number');
+    expect((doneRes.goal as { createdAt: number }).createdAt).toBe(manualGoal.createdAt);
+    expect((doneRes.goal as { updatedAt: number }).updatedAt).toBeGreaterThan(manualGoal.updatedAt);
+
+    await clientA.callTool({ name: 'archive_goal', arguments: { goalId: manualGoal.id } });
+    const archivedDoc = await getDoc(doc(dbA, 'artifacts', APP_ID, 'users', uidA, 'goals', manualGoal.id));
+    expect(archivedDoc.exists()).toBe(true);
+    expect(archivedDoc.data()?.archived).toBe(true);
+
+    await clientA.callTool({ name: 'restore_goal', arguments: { goalId: manualGoal.id } });
+    const restoredDoc = await getDoc(doc(dbA, 'artifacts', APP_ID, 'users', uidA, 'goals', manualGoal.id));
+    expect(restoredDoc.exists()).toBe(true);
+    expect('archived' in (restoredDoc.data() ?? {})).toBe(false);
+
+    // Funções puras do app leem exatamente o que o MCP gravou
+    const rawAuto = await getDoc(doc(dbA, 'artifacts', APP_ID, 'users', uidA, 'goals', autoGoalId));
+    const normalizedAuto = normalizeGoal(rawAuto.data());
+    expect(normalizedAuto).not.toBeNull();
+    const snap = await storeA.loadSnapshot();
+    const computed = computeGoalProgress(normalizedAuto!, snap.habits, snap.logs, snap.progress, snap.slips, fixedNow);
+    expect(computed.current).toBe(1);
+    expect(computed.habitMissing).toBe(false);
+
+    // Isolamento: usuário B não acessa metas do usuário A
+    await expect(
+      getDoc(doc(dbB, 'artifacts', APP_ID, 'users', uidA, 'goals', autoGoalId))
     ).rejects.toMatchObject({ code: 'permission-denied' });
   });
 });

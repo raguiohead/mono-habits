@@ -3,6 +3,7 @@ import {
   createPomoTask,
   formatTaskDue,
   getLinkableTasks,
+  getTodayAndOverdueTasks,
   isTaskOverdue,
   normalizeTask,
   sortActiveTasks,
@@ -372,6 +373,21 @@ describe('Tarefas do Pomo (tasks.ts e storage)', () => {
 
       const linkable = getLinkableTasks(tasks);
       expect(linkable.map((t) => t.id)).toEqual(['t5', 't4', 't3']);
+    });
+  });
+
+  describe('getTodayAndOverdueTasks', () => {
+    it('retorna apenas tarefas ativas atrasadas ou de hoje', () => {
+      const now = new Date(2026, 5, 10, 10, 0);
+      const tasks: PomoTask[] = [
+        { id: 'old', title: 'Atrasada', estimatedPomos: 1, done: false, dueDate: '2026-06-09', createdAt: 1, updatedAt: 1, order: 0 },
+        { id: 'today', title: 'Hoje', estimatedPomos: 1, done: false, dueDate: '2026-06-10', createdAt: 2, updatedAt: 2, order: 0 },
+        { id: 'tomorrow', title: 'Amanhã', estimatedPomos: 1, done: false, dueDate: '2026-06-11', createdAt: 3, updatedAt: 3, order: 0 },
+        { id: 'nodate', title: 'Sem data', estimatedPomos: 1, done: false, createdAt: 4, updatedAt: 4, order: 0 },
+        { id: 'done', title: 'Feita', estimatedPomos: 1, done: true, dueDate: '2026-06-10', createdAt: 5, updatedAt: 5, order: 0 },
+        { id: 'del', title: 'Apagada', estimatedPomos: 1, done: false, deleted: true, dueDate: '2026-06-10', createdAt: 6, updatedAt: 6, order: 0 }
+      ];
+      expect(getTodayAndOverdueTasks(tasks, now).map((t) => t.id)).toEqual(['old', 'today']);
     });
   });
 

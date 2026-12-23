@@ -7,6 +7,7 @@ import {
   setDoc,
   type Firestore
 } from 'firebase/firestore';
+import { type Goal } from '@/types/goal';
 import {
   type GracesMap,
   type Habit,
@@ -18,6 +19,7 @@ import {
 } from '@/types/habit';
 import { sanitizeProgress } from '@/lib/amountGoals';
 import { sanitizeSlips } from '@/lib/avoid';
+import { normalizeGoal, toFirestoreGoal } from '@/lib/goals';
 import { sanitizeGraces } from '@/lib/graces';
 import { normalizeTask, toFirestoreTask } from '@/lib/tasks';
 import { APP_ID } from './config.js';
@@ -31,6 +33,7 @@ export interface UserSnapshot {
   slips: SlipsMap;
   pomoSessions: PomoSession[];
   tasks: PomoTask[];
+  goals: Goal[];
 }
 
 export interface MonoHabitsStore {
@@ -47,6 +50,8 @@ export interface MonoHabitsStore {
   saveTask(task: PomoTask): Promise<void>;
   listAllTasks(): Promise<PomoTask[]>;
   listPomoSessions(): Promise<PomoSession[]>;
+  getGoal(goalId: string): Promise<Goal | null>;
+  saveGoal(goal: Goal): Promise<void>;
 }
 
 function userCol(db: Firestore, uid: string, colName: string) {
@@ -62,15 +67,17 @@ export class FirestoreStore implements MonoHabitsStore {
 
   async loadSnapshot(): Promise<UserSnapshot> {
     const { db, uid } = await this.getSession();
-    const [habitsSnap, logsSnap, progressSnap, gracesSnap, slipsSnap, pomoSnap, tasksSnap] = await Promise.all([
-      getDocs(userCol(db, uid, 'habits')),
-      getDocs(userCol(db, uid, 'logs')),
-      getDocs(userCol(db, uid, 'progress')),
-      getDocs(userCol(db, uid, 'graces')),
-      getDocs(userCol(db, uid, 'slips')),
-      getDocs(userCol(db, uid, 'pomoSessions')),
-      getDocs(userCol(db, uid, 'tasks'))
-    ]);
+    const [habitsSnap, logsSnap, progressSnap, gracesSnap, slipsSnap, pomoSnap, tasksSnap, goalsSnap] =
+      await Promise.all([
+        getDocs(userCol(db, uid, 'habits')),
+        getDocs(userCol(db, uid, 'logs')),
+        getDocs(userCol(db, uid, 'progress')),
+        getDocs(userCol(db, uid, 'graces')),
+        getDocs(userCol(db, uid, 'slips')),
+        getDocs(userCol(db, uid, 'pomoSessions')),
+        getDocs(userCol(db, uid, 'tasks')),
+        getDocs(userCol(db, uid, 'goals'))
+      ]);
 
     const habits = habitsSnap.docs
       .map((d) => d.data() as Habit)
@@ -116,6 +123,11 @@ export class FirestoreStore implements MonoHabitsStore {
       .map((d) => normalizeTask(d.data()))
       .filter((t): t is PomoTask => t !== null);
 
+    const goals = goalsSnap.docs
+      .map((d) => normalizeGoal(d.data()))
+      .filter((g): g is Goal => g !== null)
+      .sort((a, b) => b.createdAt - a.createdAt);
+
     return {
       habits,
       logs,
@@ -123,7 +135,8 @@ export class FirestoreStore implements MonoHabitsStore {
       graces: sanitizeGraces(rawGraces),
       slips: sanitizeSlips(rawSlips),
       pomoSessions,
-      tasks
+      tasks,
+      goals
     };
   }
 
@@ -224,6 +237,17 @@ export class FirestoreStore implements MonoHabitsStore {
     return snap.docs
       .map((d) => d.data() as PomoSession)
       .sort((a, b) => b.startedAt - a.startedAt);
+  }
+
+  async getGoal(goalId: string): Promise<Goal | null> {
+    const { db, uid } = await this.getSession();
+    const snap = await getDoc(userDoc(db, uid, 'goals', goalId));
+    return snap.exists() ? normalizeGoal(snap.data()) : null;
+  }
+
+  async saveGoal(goal: Goal): Promise<void> {
+    const { db, uid } = await this.getSession();
+    await setDoc(userDoc(db, uid, 'goals', goal.id), toFirestoreGoal(goal));
   }
 }
 

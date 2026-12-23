@@ -3,6 +3,8 @@ import { Plus, Edit3, Archive, RotateCcw, Trash2, Eye, EyeOff, Bell } from 'luci
 import { useHabits } from '@/context/HabitsContext';
 import { HabitIcon } from './HabitIcon';
 import { HabitCover } from './HabitCover';
+import { GoalsView } from './GoalsView';
+import { type Goal } from '@/types/goal';
 import { formatFrequency } from '@/hooks/useHabitDayState';
 import { type Habit } from '@/types/habit';
 import { useDiscreet } from '@/context/SettingsContext';
@@ -17,6 +19,9 @@ interface ManageHabitsProps {
   onOpenEditModal: (habit: Habit) => void;
   onOpenHabitDetail: (habitId: string) => void;
   onConfirmDelete: (habit: Habit) => void;
+  onOpenCreateGoal: () => void;
+  onOpenEditGoal: (goal: Goal) => void;
+  onConfirmDeleteGoal: (goal: Goal) => void;
 }
 
 /** Marcos de ofensiva: preenchidos = atingidos, contornados = faltantes */
@@ -45,10 +50,14 @@ export const ManageHabits: React.FC<ManageHabitsProps> = ({
   onOpenCreateModal,
   onOpenEditModal,
   onOpenHabitDetail,
-  onConfirmDelete
+  onConfirmDelete,
+  onOpenCreateGoal,
+  onOpenEditGoal,
+  onConfirmDeleteGoal
 }) => {
   const { habits, toggleArchiveHabit, toggleHideTitle } = useHabits();
   const { active: discreet, isHidden } = useDiscreet();
+  const [section, setSection] = useState<'habits' | 'goals'>('habits');
   const [filter, setFilter] = useState<'active' | 'archived'>('active');
 
   // Filtro de categoria (somente sessão; null = "Todas")
@@ -98,6 +107,46 @@ export const ManageHabits: React.FC<ManageHabitsProps> = ({
 
   return (
     <div className="space-y-6">
+      {/* Seletor Hábitos | Metas */}
+      <div
+        role="group"
+        aria-label="Seção de hábitos e metas"
+        className="inline-flex items-center gap-1 p-1 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs font-medium"
+      >
+        <button
+          type="button"
+          aria-pressed={section === 'habits'}
+          onClick={() => setSection('habits')}
+          className={`min-h-[44px] px-4 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950 dark:focus-visible:ring-zinc-50 ${
+            section === 'habits'
+              ? 'bg-white dark:bg-zinc-800 text-zinc-950 dark:text-zinc-50 shadow-xs font-semibold'
+              : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
+          }`}
+        >
+          Hábitos
+        </button>
+        <button
+          type="button"
+          aria-pressed={section === 'goals'}
+          onClick={() => setSection('goals')}
+          className={`min-h-[44px] px-4 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950 dark:focus-visible:ring-zinc-50 ${
+            section === 'goals'
+              ? 'bg-white dark:bg-zinc-800 text-zinc-950 dark:text-zinc-50 shadow-xs font-semibold'
+              : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
+          }`}
+        >
+          Metas
+        </button>
+      </div>
+
+      {section === 'goals' ? (
+        <GoalsView
+          onOpenCreateGoal={onOpenCreateGoal}
+          onOpenEditGoal={onOpenEditGoal}
+          onConfirmDeleteGoal={onConfirmDeleteGoal}
+        />
+      ) : (
+        <>
       {/* Controles de Topo & Filtros */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-1 p-1 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs font-medium">
@@ -309,6 +358,8 @@ export const ManageHabits: React.FC<ManageHabitsProps> = ({
             );
           })}
         </div>
+      )}
+        </>
       )}
     </div>
   );

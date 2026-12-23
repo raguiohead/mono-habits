@@ -75,6 +75,7 @@ export const ConsistencyView: React.FC = () => {
   const [shareMode, setShareMode] = useState<'grid' | 'wrapped' | null>(null);
   const [range, setRange] = useState<GraphRange>(() => loadRange());
   const [selectedCell, setSelectedCell] = useState<HeatmapDay | null>(null);
+  const [showGraceHelp, setShowGraceHelp] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const today = useMemo(() => new Date(), []);
@@ -229,9 +230,22 @@ export const ConsistencyView: React.FC = () => {
         aria-label={cellDescription}
       >
         {isCalendar && (
-          <span className={day.ratio >= 0.7 ? (darkMode ? 'text-zinc-900' : 'text-zinc-100') : 'text-zinc-600 dark:text-zinc-400'}>
-            {day.date.getDate()}
-          </span>
+          day.date.getDate() === 1 ? (
+            <span
+              className={`flex flex-col items-center justify-center leading-none ${
+                day.ratio >= 0.7 ? (darkMode ? 'text-zinc-900' : 'text-zinc-100') : 'text-zinc-900 dark:text-zinc-100'
+              }`}
+            >
+              <span className="text-[10px] font-semibold">{day.date.getDate()}</span>
+              <span className="text-[8px] uppercase tracking-tight opacity-75">
+                {MONTHS_SHORT[day.date.getMonth()]}
+              </span>
+            </span>
+          ) : (
+            <span className={day.ratio >= 0.7 ? (darkMode ? 'text-zinc-900' : 'text-zinc-100') : 'text-zinc-600 dark:text-zinc-400'}>
+              {day.date.getDate()}
+            </span>
+          )
         )}
       </button>
     );
@@ -398,27 +412,27 @@ export const ConsistencyView: React.FC = () => {
       {/* Cards de Métricas Principais */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 lg:gap-4">
         <div className="p-4 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/60 shadow-xs">
-          <div className="flex items-center gap-2 text-zinc-600 dark:text-zinc-400">
-            <Target className="w-4 h-4" />
-            <span className="text-[11px] font-mono uppercase tracking-wider">No período</span>
+          <div className="flex items-center gap-2 min-h-[2rem] text-zinc-600 dark:text-zinc-400">
+            <Target className="w-4 h-4 shrink-0" />
+            <span className="text-[11px] font-mono uppercase tracking-wider leading-tight">No período</span>
           </div>
           <p className="text-xl sm:text-2xl font-bold font-mono mt-2">{periodRate}%</p>
           <p className="text-[11px] text-zinc-600 dark:text-zinc-400 mt-0.5">Taxa de conclusão</p>
         </div>
 
         <div className="p-4 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/60 shadow-xs">
-          <div className="flex items-center gap-2 text-zinc-600 dark:text-zinc-400">
-            <BarChart2 className="w-4 h-4" />
-            <span className="text-[11px] font-mono uppercase tracking-wider">Dias perfeitos</span>
+          <div className="flex items-center gap-2 min-h-[2rem] text-zinc-600 dark:text-zinc-400">
+            <BarChart2 className="w-4 h-4 shrink-0" />
+            <span className="text-[11px] font-mono uppercase tracking-wider leading-tight">Dias perfeitos</span>
           </div>
           <p className="text-xl sm:text-2xl font-bold font-mono mt-2">{perfectDays}</p>
           <p className="text-[11px] text-zinc-600 dark:text-zinc-400 mt-0.5">de {range} dias</p>
         </div>
 
         <div className="p-4 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/60 shadow-xs">
-          <div className="flex items-center gap-2 text-zinc-600 dark:text-zinc-400">
-            <Flame className="w-4 h-4" />
-            <span className="text-[11px] font-mono uppercase tracking-wider">Maior Ofensiva</span>
+          <div className="flex items-center gap-2 min-h-[2rem] text-zinc-600 dark:text-zinc-400">
+            <Flame className="w-4 h-4 shrink-0" />
+            <span className="text-[11px] font-mono uppercase tracking-wider leading-tight">Maior Ofensiva</span>
           </div>
           <p className="text-xl sm:text-2xl font-bold font-mono mt-2">{pluralize(bestStreak, 'dia', 'dias')}</p>
           <p className="text-[11px] text-zinc-600 dark:text-zinc-400 mt-0.5 font-mono">atual: {currentBestStreak}</p>
@@ -435,9 +449,9 @@ export const ConsistencyView: React.FC = () => {
         </div>
 
         <div className="p-4 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/60 shadow-xs">
-          <div className="flex items-center gap-2 text-zinc-600 dark:text-zinc-400">
-            <Award className="w-4 h-4" />
-            <span className="text-[11px] font-mono uppercase tracking-wider">Hábitos</span>
+          <div className="flex items-center gap-2 min-h-[2rem] text-zinc-600 dark:text-zinc-400">
+            <Award className="w-4 h-4 shrink-0" />
+            <span className="text-[11px] font-mono uppercase tracking-wider leading-tight">Hábitos</span>
           </div>
           <p className="text-xl sm:text-2xl font-bold font-mono mt-2">{activeHabits.length}</p>
           <p className="text-[11px] text-zinc-600 dark:text-zinc-400 mt-0.5">Rotinas ativas</p>
@@ -514,16 +528,35 @@ export const ConsistencyView: React.FC = () => {
           </button>
 
           {/* Legenda Monocromática */}
-          <div className="flex items-center gap-1.5 text-[10px] font-mono text-zinc-600 dark:text-zinc-400">
-            <span>Menos</span>
-            <span className="w-2.5 h-2.5 rounded-xs border border-zinc-300 dark:border-zinc-800 bg-zinc-100 dark:bg-zinc-900" />
-            <span className="w-2.5 h-2.5 rounded-xs border border-zinc-400 dark:border-zinc-700 bg-zinc-300 dark:bg-zinc-700" />
-            <span className="w-2.5 h-2.5 rounded-xs border border-zinc-500 dark:border-zinc-500 bg-zinc-500 dark:bg-zinc-500" />
-            <span className="w-2.5 h-2.5 rounded-xs border border-zinc-700 dark:border-zinc-300 bg-zinc-700 dark:bg-zinc-300" />
-            <span className="w-2.5 h-2.5 rounded-xs border border-zinc-950 dark:border-white bg-zinc-950 dark:bg-white" />
-            <span>Mais</span>
-            <span className="ml-2 w-2.5 h-2.5 rounded-xs border border-dashed border-zinc-500" aria-hidden="true" />
-            <span>Graça</span>
+          <div className="w-full space-y-2">
+            <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-mono text-zinc-600 dark:text-zinc-400">
+              <span>Menos</span>
+              <span className="w-2.5 h-2.5 rounded-xs border border-zinc-300 dark:border-zinc-800 bg-zinc-100 dark:bg-zinc-900" />
+              <span className="w-2.5 h-2.5 rounded-xs border border-zinc-400 dark:border-zinc-700 bg-zinc-300 dark:bg-zinc-700" />
+              <span className="w-2.5 h-2.5 rounded-xs border border-zinc-500 dark:border-zinc-500 bg-zinc-500 dark:bg-zinc-500" />
+              <span className="w-2.5 h-2.5 rounded-xs border border-zinc-700 dark:border-zinc-300 bg-zinc-700 dark:bg-zinc-300" />
+              <span className="w-2.5 h-2.5 rounded-xs border border-zinc-950 dark:border-white bg-zinc-950 dark:bg-white" />
+              <span>Mais</span>
+              <button
+                type="button"
+                aria-expanded={showGraceHelp}
+                aria-controls="grace-legend-help"
+                onClick={() => setShowGraceHelp((open) => !open)}
+                className="ml-2 inline-flex items-center gap-1.5 min-h-[32px] px-2 -my-1 rounded-lg border border-transparent hover:border-zinc-300 dark:hover:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950 dark:focus-visible:ring-zinc-50"
+              >
+                <span className="w-2.5 h-2.5 rounded-xs border border-dashed border-zinc-500" aria-hidden="true" />
+                <span className="underline decoration-dotted underline-offset-2">Graça</span>
+              </button>
+            </div>
+            {showGraceHelp && (
+              <p
+                id="grace-legend-help"
+                role="note"
+                className="text-[11px] leading-relaxed text-zinc-700 dark:text-zinc-300 bg-zinc-50 dark:bg-zinc-950/60 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2"
+              >
+                Dia de graça perdoa uma falta (dos últimos 7 dias) sem quebrar a ofensiva. Ele não conta como concluído nem soma dias à sequência.
+              </p>
+            )}
           </div>
         </div>
 

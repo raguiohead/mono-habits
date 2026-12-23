@@ -6,6 +6,7 @@ import { useSettings } from '@/context/SettingsContext';
 import { GRACE_BLOCK_MESSAGE, addGrace, getGraceBlock, graceRemaining, isGraced, monthKeyOf, removeGrace } from '@/lib/graces';
 import { isDataReady, mergeSessions, sortSessions } from '@/lib/pomo';
 import { withSanitizedCover } from '@/lib/covers';
+import { runToggleArchiveHabit } from '@/lib/archiveHabit';
 import { withSanitizedReminderTime } from '@/lib/habitReminders';
 import { addSlip, canSlipOn, removeSlip } from '@/lib/avoid';
 import { addDismissal, getGoalLock, shouldAutoComplete } from '@/lib/pomoGoals';
@@ -17,6 +18,7 @@ import {
 } from '@/lib/amountGoals';
 import { buildHabitRecord } from '@/lib/habitRecord';
 import { toDateKey, addDays } from '@/lib/dateUtils';
+import { resolveIsDark, type ThemePref } from '@/lib/settings';
 import {
   DEFAULT_HABITS,
   loadLocalHabits,
@@ -25,8 +27,8 @@ import {
   saveLocalLogs,
   loadLocalProgress,
   saveLocalProgress,
-  getStoredTheme,
-  setStoredTheme,
+  getStoredThemePref,
+  setStoredThemePref,
   loadLocalPomoSessions,
   saveLocalPomoSessions,
   clearLocalAccountData,
@@ -79,6 +81,8 @@ export interface ToastAction {
 interface HabitsContextType {
   // Tema
   darkMode: boolean;
+  themePref: ThemePref;
+  setThemePref: (pref: ThemePref) => void;
   toggleDarkMode: () => void;
 
   // Autenticação & Nuvem
@@ -151,7 +155,15 @@ export const HabitsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const { settings, discreet } = useSettings();
   const discreetRef = useRef(discreet);
   discreetRef.current = discreet;
-  const [darkMode, setDarkMode] = useState<boolean>(() => getStoredTheme());
+  const [themePref, setThemePrefState] = useState<ThemePref>(() => getStoredThemePref());
+  const [systemPrefersDark, setSystemPrefersDark] = useState<boolean>(() => {
+    try {
+      return window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)').matches : true;
+    } catch {
+      return true;
+    }
+  });
+  const darkMode = resolveIsDark(themePref, systemPrefersDark);
   const [user, setUser] = useState<User | null>(null);
   const [authLoading, setAuthLoading] = useState<boolean>(true);
   const [syncState, setSyncState] = useState<SyncStatus>(isFirebaseConfigured ? 'connecting' : 'offline');
@@ -212,19 +224,28 @@ export const HabitsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }, action ? 6000 : 3200);
   }, []);
 
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const onChange = (e: MediaQueryListEvent) => setSystemPrefersDark(e.matches);
+    mq.addEventListener?.('change', onChange);
+    return () => mq.removeEventListener?.('change', onChange);
+  }, []);
+
+  const setThemePref = useCallback((pref: ThemePref) => {
+    setStoredThemePref(pref);
+    setThemePrefState(pref);
+  }, []);
+
   // Alternar Dark Mode e sincronizar com DOM e localStorage
   const toggleDarkMode = useCallback(() => {
-    setDarkMode((prev) => {
-      const next = !prev;
-      setStoredTheme(next);
-      if (next) {
-        document.documentElement.classList.add('dark');
-      } else {
-        document.documentElement.classList.remove('dark');
-      }
+    setThemePrefState((prev) => {
+      const currentlyDark = resolveIsDark(prev, systemPrefersDark);
+      const next: ThemePref = currentlyDark ? 'light' : 'dark';
+      setStoredThemePref(next);
       return next;
     });
-  }, []);
+  }, [systemPrefersDark]);
 
   useEffect(() => {
     if (darkMode) {
@@ -1087,27 +1108,33 @@ export const HabitsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     showToast(nextState ? 'Nome do hábito ocultado.' : 'Nome do hábito visível.');
   };
 
-  // Alternar Arquivamento
+  // Alternar Arquivamento (otimista: grava local e mostra toast na hora; nuvem em segundo plano)
   const toggleArchiveHabit = async (habit: Habit) => {
     const nextArchived = !habit.archived;
-    const updatedHabit = { ...habit, archived: nextArchived };
-
-    setHabits((prev) => {
-      const next = prev.map((h) => (h.id === habit.id ? updatedHabit : h));
-      saveLocalHabits(next);
-      return next;
+    const activeDb = db;
+    const activeUser = user;
+    runToggleArchiveHabit({
+      habitId: habit.id,
+      nextArchived,
+      applyLocal: (id, archived) => {
+        const current = habitsRef.current.find((h) => h.id === id);
+        if (!current) return null;
+        const updated: Habit = { ...current, archived };
+        const nextList = habitsRef.current.map((h) => (h.id === id ? updated : h));
+        habitsRef.current = nextList;
+        saveLocalHabits(nextList);
+        setHabits(nextList);
+        return updated;
+      },
+      persistRemote:
+        activeUser && activeDb && isFirebaseConfigured
+          ? async (target) => {
+              const habitRef = doc(activeDb, 'artifacts', appId, 'users', activeUser.uid, 'habits', target.id);
+              await setDoc(habitRef, target);
+            }
+          : undefined,
+      showToast
     });
-
-    if (user && db && isFirebaseConfigured) {
-      try {
-        const habitRef = doc(db, 'artifacts', appId, 'users', user.uid, 'habits', habit.id);
-        await setDoc(habitRef, updatedHabit);
-      } catch (err) {
-        console.error('Erro ao arquivar no Firestore:', err);
-      }
-    }
-
-    showToast(nextArchived ? 'Hábito arquivado.' : 'Hábito restaurado.');
   };
 
   // Excluir Hábito
@@ -1282,6 +1309,8 @@ export const HabitsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     <HabitsContext.Provider
       value={{
         darkMode,
+        themePref,
+        setThemePref,
         toggleDarkMode,
         user,
         authLoading,

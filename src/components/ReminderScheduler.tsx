@@ -1,5 +1,6 @@
 import React from 'react';
 import { useEffect } from 'react';
+import { App } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
 import { useHabits } from '@/context/HabitsContext';
 import { useSettings } from '@/context/SettingsContext';
@@ -13,6 +14,7 @@ import {
   setScheduledTodayReminder
 } from '@/lib/storage';
 import {
+  EXACT_ALARM_CHANGED_EVENT,
   cancelNativeHabitReminders,
   cancelNativeReminders,
   removeDeliveredTodayReminder,
@@ -97,9 +99,30 @@ export const ReminderScheduler: React.FC = () => {
         syncNative();
       }
     };
+    let disposed = false;
+    let appStateHandle: { remove: () => Promise<void> } | null = null;
+    void App.addListener('appStateChange', ({ isActive }) => {
+      if (isActive) syncNative();
+    })
+      .then((handle) => {
+        if (disposed) {
+          void handle.remove();
+        } else {
+          appStateHandle = handle;
+        }
+      })
+      .catch(() => {
+        /* ignora se o listener não estiver disponível */
+      });
     document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener(EXACT_ALARM_CHANGED_EVENT, syncNative);
     return () => {
+      disposed = true;
       document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener(EXACT_ALARM_CHANGED_EVENT, syncNative);
+      if (appStateHandle) {
+        void appStateHandle.remove();
+      }
     };
   }, [
     settings.reminderEnabled,

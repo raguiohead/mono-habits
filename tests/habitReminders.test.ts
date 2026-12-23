@@ -5,6 +5,7 @@ const mockCreateChannel = vi.fn();
 const mockRegisterActionTypes = vi.fn();
 const mockSchedule = vi.fn();
 const mockCancel = vi.fn();
+const mockCheckExactNotificationSetting = vi.fn();
 
 vi.mock('@capacitor/local-notifications', () => ({
   LocalNotifications: {
@@ -12,7 +13,8 @@ vi.mock('@capacitor/local-notifications', () => ({
     createChannel: (...args: unknown[]) => mockCreateChannel(...args),
     registerActionTypes: (...args: unknown[]) => mockRegisterActionTypes(...args),
     schedule: (...args: unknown[]) => mockSchedule(...args),
-    cancel: (...args: unknown[]) => mockCancel(...args)
+    cancel: (...args: unknown[]) => mockCancel(...args),
+    checkExactNotificationSetting: (...args: unknown[]) => mockCheckExactNotificationSetting(...args)
   }
 }));
 
@@ -338,6 +340,7 @@ describe('scheduleNativeHabitReminders e cancelNativeHabitReminders', () => {
     mockRegisterActionTypes.mockReset().mockResolvedValue(undefined);
     mockSchedule.mockReset().mockResolvedValue({ notifications: [] });
     mockCancel.mockReset().mockResolvedValue(undefined);
+    mockCheckExactNotificationSetting.mockReset().mockResolvedValue({ exact_alarm: 'denied' });
     vi.spyOn(Capacitor, 'isNativePlatform').mockReturnValue(true);
   });
 

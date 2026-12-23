@@ -1,4 +1,6 @@
+import type { Goal } from '@/types/goal';
 import type { GracesMap, Habit, LogsMap, PomoSession, PomoTask, ProgressMap, SlipsMap } from '@/types/habit';
+import { normalizeGoal, toFirestoreGoal } from '@/lib/goals';
 import type { MonoHabitsStore, UserSnapshot } from '../../src/store.js';
 
 export class InMemoryStore implements MonoHabitsStore {
@@ -9,6 +11,7 @@ export class InMemoryStore implements MonoHabitsStore {
   slips: SlipsMap = {};
   pomoSessions: PomoSession[] = [];
   tasks = new Map<string, PomoTask>();
+  goals = new Map<string, Goal>();
 
   async loadSnapshot(): Promise<UserSnapshot> {
     return {
@@ -18,7 +21,11 @@ export class InMemoryStore implements MonoHabitsStore {
       graces: structuredClone(this.graces),
       slips: structuredClone(this.slips),
       pomoSessions: [...this.pomoSessions].sort((a, b) => b.startedAt - a.startedAt),
-      tasks: [...this.tasks.values()].map((t) => structuredClone(t))
+      tasks: [...this.tasks.values()].map((t) => structuredClone(t)),
+      goals: [...this.goals.values()]
+        .map((g) => normalizeGoal(toFirestoreGoal(g)))
+        .filter((g): g is Goal => g !== null)
+        .sort((a, b) => b.createdAt - a.createdAt)
     };
   }
 
@@ -72,5 +79,19 @@ export class InMemoryStore implements MonoHabitsStore {
 
   async listPomoSessions(): Promise<PomoSession[]> {
     return [...this.pomoSessions].sort((a, b) => b.startedAt - a.startedAt);
+  }
+
+  async getGoal(goalId: string): Promise<Goal | null> {
+    const g = this.goals.get(goalId);
+    return g ? normalizeGoal(toFirestoreGoal(g)) : null;
+  }
+
+  async saveGoal(goal: Goal): Promise<void> {
+    const clean = toFirestoreGoal(goal);
+    const normalized = normalizeGoal(clean);
+    if (!normalized) {
+      throw new Error('Meta inválida ao salvar no store em memória.');
+    }
+    this.goals.set(normalized.id, normalized);
   }
 }

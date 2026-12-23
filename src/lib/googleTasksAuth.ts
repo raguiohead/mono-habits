@@ -8,7 +8,10 @@ import {
 export { isNoCredentialsError, isNativeSignInCanceled, NO_GOOGLE_ACCOUNTS_MESSAGE };
 
 export interface GoogleTasksAuthPlugin {
-  authorize(options?: { interactive?: boolean; scopes?: string[] }): Promise<{ accessToken: string }>;
+  authorize(options?: {
+    interactive?: boolean;
+    scopes?: string[];
+  }): Promise<{ accessToken: string; grantedScopes?: string[] }>;
 }
 
 export const GoogleTasksAuth = registerPlugin<GoogleTasksAuthPlugin>('GoogleTasksAuth');
@@ -38,6 +41,7 @@ export type GoogleTasksErrorKind =
   | 'canceled'
   | 'no_credentials'
   | 'consent_required'
+  | 'partial_consent'
   | 'api_disabled'
   | 'permission_denied'
   | 'rate_limit'
@@ -154,12 +158,18 @@ export function isConsentRequiredError(error: unknown): boolean {
   return /consent_required|consent\s+required/i.test(text);
 }
 
+export function isPartialConsentError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  return (error as { code?: unknown }).code === 'partial_consent';
+}
+
 /**
  * Classifica categoricamente a origem do erro do fluxo do Google Tasks.
  */
 export function classifyGoogleTasksError(error: unknown): GoogleTasksErrorKind {
   if (isNativeSignInCanceled(error)) return 'canceled';
   if (isNoCredentialsError(error)) return 'no_credentials';
+  if (isPartialConsentError(error)) return 'partial_consent';
   if (isConsentRequiredError(error)) return 'consent_required';
 
   const text = getErrorString(error);
@@ -278,6 +288,12 @@ export const GOOGLE_CALENDAR_RATE_LIMIT_MESSAGE =
 export const GOOGLE_CALENDAR_FORBIDDEN_MESSAGE =
   'O Google recusou o acesso a esta agenda. Verifique se sua conta tem permissão para visualizá-la.';
 
+export const GOOGLE_CALENDAR_PARTIAL_LIST_MISSING_MESSAGE =
+  'Faltou autorizar a lista de agendas do Google. Reconecte e marque as duas opções de leitura do Google Agenda.';
+
+export const GOOGLE_CALENDAR_PARTIAL_EVENTS_MISSING_MESSAGE =
+  'Faltou autorizar a leitura dos eventos do Google Agenda. Reconecte e marque as duas opções de leitura do Google Agenda.';
+
 /**
  * Retorna mensagem em PT-BR para erros do Google Agenda sem JSON cru.
  * Retorna `null` caso o erro seja cancelamento pelo usuário (ação silenciosa).
@@ -291,6 +307,10 @@ export function formatGoogleCalendarError(error: unknown): string | null {
       return NO_GOOGLE_ACCOUNTS_MESSAGE;
     case 'consent_required':
       return GOOGLE_CALENDAR_CONSENT_REQUIRED_MESSAGE;
+    case 'partial_consent':
+      return error instanceof Error && error.message
+        ? error.message
+        : GOOGLE_CALENDAR_PERMISSION_DENIED_MESSAGE;
     case 'api_disabled':
       return GOOGLE_CALENDAR_API_DISABLED_MESSAGE;
     case 'permission_denied':
@@ -310,7 +330,72 @@ export function formatGoogleCalendarError(error: unknown): string | null {
 }
 
 export const TASKS_SCOPE = 'https://www.googleapis.com/auth/tasks';
+export const CALENDAR_LIST_READONLY_SCOPE =
+  'https://www.googleapis.com/auth/calendar.calendarlist.readonly';
+export const CALENDAR_EVENTS_READONLY_SCOPE =
+  'https://www.googleapis.com/auth/calendar.events.readonly';
+export const CALENDAR_SCOPES = [
+  CALENDAR_LIST_READONLY_SCOPE,
+  CALENDAR_EVENTS_READONLY_SCOPE
+] as const;
+/** Escopo antigo mantido apenas para aceitar autorizações já concedidas como equivalentes */
 export const CALENDAR_READONLY_SCOPE = 'https://www.googleapis.com/auth/calendar.readonly';
+
+export interface CalendarScopeStatus {
+  ok: boolean;
+  calendarList: boolean;
+  events: boolean;
+  legacy: boolean;
+}
+
+/**
+ * Avalia se os escopos concedidos cobrem listagem de agendas e leitura de eventos.
+ * Aceita `calendar.readonly` (legado) como equivalente aos dois escopos estreitos.
+ */
+export function hasCalendarScopes(grantedScopes: string[]): CalendarScopeStatus {
+  const set = new Set(normalizeScopes(grantedScopes));
+  const legacy = set.has(CALENDAR_READONLY_SCOPE);
+  const calendarList = legacy || set.has(CALENDAR_LIST_READONLY_SCOPE);
+  const events = legacy || set.has(CALENDAR_EVENTS_READONLY_SCOPE);
+  return {
+    ok: calendarList && events,
+    calendarList,
+    events,
+    legacy
+  };
+}
+
+/**
+ * Mensagem clara em PT-BR quando o usuário desmarca uma (ou ambas) caixas do Google Agenda.
+ */
+export function formatPartialCalendarConsentMessage(
+  status: Pick<CalendarScopeStatus, 'calendarList' | 'events'>
+): string {
+  if (!status.calendarList && !status.events) {
+    return GOOGLE_CALENDAR_PERMISSION_DENIED_MESSAGE;
+  }
+  if (!status.calendarList) {
+    return GOOGLE_CALENDAR_PARTIAL_LIST_MISSING_MESSAGE;
+  }
+  return GOOGLE_CALENDAR_PARTIAL_EVENTS_MISSING_MESSAGE;
+}
+
+function isCalendarReadonlyRequest(scopes: string[]): boolean {
+  const normalized = normalizeScopes(scopes);
+  if (normalized.length === 0) return false;
+  return normalized.every(
+    (s) =>
+      s === CALENDAR_LIST_READONLY_SCOPE ||
+      s === CALENDAR_EVENTS_READONLY_SCOPE ||
+      s === CALENDAR_READONLY_SCOPE
+  );
+}
+
+function createPartialConsentError(status: CalendarScopeStatus): Error {
+  const err = new Error(formatPartialCalendarConsentMessage(status)) as Error & { code: string };
+  err.code = 'partial_consent';
+  return err;
+}
 
 export const GOOGLE_WEB_CLIENT_ID =
   (import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined) ||
@@ -377,16 +462,29 @@ function isOnlyTasksScope(scopes: string[]): boolean {
   return scopes.length === 1 && scopes[0] === TASKS_SCOPE;
 }
 
+function getValidCachedEntry(scopes: string[]): TokenCache | null {
+  const key = getScopeKey(scopes);
+  if (!key) return null;
+  const cached = inMemoryTokens.get(key);
+  if (cached && Date.now() < cached.expiresAt - 60_000) {
+    return cached;
+  }
+  // Compatibilidade: quem já autorizou calendar.readonly cobre os dois escopos estreitos
+  if (isCalendarReadonlyRequest(scopes)) {
+    const legacyCached = inMemoryTokens.get(CALENDAR_READONLY_SCOPE);
+    if (legacyCached && Date.now() < legacyCached.expiresAt - 60_000) {
+      return legacyCached;
+    }
+  }
+  return null;
+}
+
 /**
  * Retorna true se houver token válido em memória para o conjunto de escopos
  * (com margem de 60 segundos antes de expirar).
  */
 export function hasValidGoogleToken(scopes: string[]): boolean {
-  const key = getScopeKey(scopes);
-  if (!key) return false;
-  const cached = inMemoryTokens.get(key);
-  if (!cached) return false;
-  return Date.now() < cached.expiresAt - 60_000;
+  return getValidCachedEntry(scopes) !== null;
 }
 
 /**
@@ -429,15 +527,28 @@ export function clearTasksToken(): void {
   clearGoogleToken([TASKS_SCOPE]);
 }
 
+export function canSyncCalendarInBackground(): boolean {
+  return Capacitor.isNativePlatform() || hasValidCalendarToken();
+}
+
 export function hasValidCalendarToken(): boolean {
-  return hasValidGoogleToken([CALENDAR_READONLY_SCOPE]);
+  return hasValidGoogleToken([...CALENDAR_SCOPES]);
 }
 
 /**
- * Limpa o token em memória do Google Agenda.
+ * Limpa o token em memória do Google Agenda (escopos estreitos e legado).
  */
 export function clearCalendarToken(): void {
-  clearGoogleToken([CALENDAR_READONLY_SCOPE]);
+  const keys = [getScopeKey([...CALENDAR_SCOPES]), CALENDAR_READONLY_SCOPE];
+  let removed = false;
+  for (const key of keys) {
+    if (key && inMemoryTokens.delete(key)) {
+      removed = true;
+    }
+  }
+  if (removed) {
+    notifyTokenChange();
+  }
 }
 
 /**
@@ -488,7 +599,12 @@ async function getWebGoogleToken(
         client_id: GOOGLE_WEB_CLIENT_ID,
         scope: key,
         ...(cleanHint ? { hint: cleanHint } : {}),
-        callback: (resp: { access_token?: string; expires_in?: number; error?: string }) => {
+        callback: (resp: {
+          access_token?: string;
+          expires_in?: number;
+          scope?: string;
+          error?: string;
+        }) => {
           if (resp.error) {
             reject(new Error(`Erro OAuth Google: ${resp.error}`));
             return;
@@ -497,8 +613,20 @@ async function getWebGoogleToken(
             reject(new Error('Token de acesso não retornado pelo Google.'));
             return;
           }
+          let cacheKey = key;
+          if (typeof resp.scope === 'string' && resp.scope.trim() && isCalendarReadonlyRequest(scopes)) {
+            const granted = resp.scope.split(/\s+/).filter(Boolean);
+            const status = hasCalendarScopes(granted);
+            if (!status.ok) {
+              reject(createPartialConsentError(status));
+              return;
+            }
+            if (status.legacy) {
+              cacheKey = CALENDAR_READONLY_SCOPE;
+            }
+          }
           const expiresInSeconds = Number(resp.expires_in) || 3600;
-          inMemoryTokens.set(key, {
+          inMemoryTokens.set(cacheKey, {
             token: resp.access_token,
             expiresAt: Date.now() + expiresInSeconds * 1000
           });
@@ -533,8 +661,19 @@ async function getNativeGoogleToken(scopes: string[], interactive = true): Promi
       );
     }
 
+    let cacheKey = key;
+    if (Array.isArray(result?.grantedScopes) && isCalendarReadonlyRequest(scopes)) {
+      const status = hasCalendarScopes(result.grantedScopes);
+      if (!status.ok) {
+        throw createPartialConsentError(status);
+      }
+      if (status.legacy) {
+        cacheKey = CALENDAR_READONLY_SCOPE;
+      }
+    }
+
     // Token nativo dura em média 3600s
-    inMemoryTokens.set(key, {
+    inMemoryTokens.set(cacheKey, {
       token: accessToken,
       expiresAt: Date.now() + 3500 * 1000
     });
@@ -566,9 +705,8 @@ export async function getGoogleToken(opts: {
     throw new Error('Informe ao menos um escopo OAuth do Google.');
   }
 
-  const key = normalized.join(' ');
-  const cached = inMemoryTokens.get(key);
-  if (cached && Date.now() < cached.expiresAt - 60_000) {
+  const cached = getValidCachedEntry(normalized);
+  if (cached) {
     return cached.token;
   }
 
@@ -604,7 +742,7 @@ export async function getCalendarToken(opts?: {
   loginHint?: string;
 }): Promise<string> {
   return await getGoogleToken({
-    scopes: [CALENDAR_READONLY_SCOPE],
+    scopes: [...CALENDAR_SCOPES],
     interactive: opts?.interactive ?? true,
     loginHint: opts?.loginHint
   });

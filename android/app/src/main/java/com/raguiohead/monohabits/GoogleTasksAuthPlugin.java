@@ -107,6 +107,7 @@ public class GoogleTasksAuthPlugin extends Plugin {
                     }
                     JSObject ret = new JSObject();
                     ret.put("accessToken", accessToken);
+                    ret.put("grantedScopes", toGrantedScopesArray(authorizationResult));
                     call.resolve(ret);
                 }
             })
@@ -126,6 +127,19 @@ public class GoogleTasksAuthPlugin extends Plugin {
                     );
                 }
             });
+    }
+
+    private JSArray toGrantedScopesArray(AuthorizationResult authorizationResult) {
+        JSArray arr = new JSArray();
+        List<String> granted = authorizationResult.getGrantedScopes();
+        if (granted != null) {
+            for (String scope : granted) {
+                if (scope != null && !scope.trim().isEmpty()) {
+                    arr.put(scope.trim());
+                }
+            }
+        }
+        return arr;
     }
 
     private List<Scope> extractScopes(PluginCall call) {
@@ -168,6 +182,7 @@ public class GoogleTasksAuthPlugin extends Plugin {
                 }
                 JSObject ret = new JSObject();
                 ret.put("accessToken", accessToken);
+                ret.put("grantedScopes", toGrantedScopesArray(authorizationResult));
                 call.resolve(ret);
             } catch (ApiException e) {
                 call.reject(

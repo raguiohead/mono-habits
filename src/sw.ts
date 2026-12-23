@@ -6,6 +6,7 @@ import { initializeApp } from 'firebase/app';
 import { getMessaging } from 'firebase/messaging/sw';
 import { QUEUE_MESSAGE_TYPE, enqueueCompletion } from './lib/completionQueue';
 import { firebaseConfig } from './lib/firebaseConfig';
+import { STATIC_ROUTE_DENYLIST } from './lib/publicRoutes';
 
 declare const self: ServiceWorkerGlobalScope;
 
@@ -18,7 +19,7 @@ precacheAndRoute(self.__WB_MANIFEST);
 cleanupOutdatedCaches();
 registerRoute(
   new NavigationRoute(createHandlerBoundToURL('index.html'), {
-    denylist: [/^\/__\//]
+    denylist: STATIC_ROUTE_DENYLIST
   })
 );
 

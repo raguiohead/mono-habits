@@ -4,6 +4,7 @@ import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 import path from 'path';
 import fs from 'fs';
+import { staticPagesPlugin } from './scripts/staticPagesPlugin';
 
 const pkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, 'package.json'), 'utf-8'));
 
@@ -16,6 +17,7 @@ export default defineConfig({
   },
   plugins: [
     react(),
+    staticPagesPlugin(),
     VitePWA({
       injectRegister: null,
       // SW próprio (src/sw.ts): precisa tratar cliques nas notificações, o que o generateSW não permite
@@ -69,7 +71,7 @@ export default defineConfig({
       },
       injectManifest: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,webmanifest,woff,woff2}'],
-        globIgnores: ['**/*-{cyrillic,cyrillic-ext,greek,greek-ext,vietnamese}-*.woff2']
+        globIgnores: ['**/*-{cyrillic,cyrillic-ext,greek,greek-ext,vietnamese}-*.woff2', 'sobre.html', 'privacidade.html', 'google*.html']
       }
     })
   ],

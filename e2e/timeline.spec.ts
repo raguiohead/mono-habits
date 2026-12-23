@@ -10,6 +10,7 @@ test.describe('Linha do tempo do dia (visão Dia)', () => {
     await page.getByRole('button', { name: 'Criar', exact: true }).click();
     await page.getByRole('dialog').getByRole('button', { name: /Hábito/ }).click();
     await page.locator('#habit-title').fill('Meditar com horário');
+    await page.getByRole('button', { name: 'Mais opções' }).click();
     await page.getByRole('switch', { name: /Lembrar neste horário/ }).click();
     await page.locator('#habit-reminder-time').fill('09:00');
     await page.getByRole('button', { name: 'Criar Hábito' }).click();
