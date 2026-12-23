@@ -12,7 +12,7 @@ Servidor **MCP local (stdio)** para conectar o seu agente de IA (Claude Code, Cl
 
 - **Node.js 20 ou superior**
 - Conta Google conectada ao **MONO // HABITS** (os dados ficam sincronizados na nuvem)
-- Variável de ambiente `MONO_HABITS_OAUTH_CLIENT_ID` (e `MONO_HABITS_OAUTH_CLIENT_SECRET`, se exigida pelo cliente OAuth) enquanto o client ID padrão do projeto ainda não estiver embutido no pacote.
+- Variável de ambiente `MONO_HABITS_OAUTH_CLIENT_SECRET`, enquanto o secret padrão do cliente OAuth não estiver embutido no pacote (o client ID já está).
 
 ---
 
@@ -152,29 +152,16 @@ Use o mesmo comando `npx -y mono-habits-mcp` com transporte **stdio**. Se precis
 - **`Cliente OAuth não configurado`**: defina `MONO_HABITS_OAUTH_CLIENT_ID` (e `MONO_HABITS_OAUTH_CLIENT_SECRET`, se aplicável).
 - **`Sessão Google expirada ou revogada`**: rode `mono-habits-mcp login` novamente.
 - **`Google não retornou refresh_token`**: revogue o acesso anterior em <https://myaccount.google.com/permissions> e rode `login` outra vez.
-- **`INVALID_IDP_RESPONSE` no login**: o Client ID do cliente OAuth desktop precisa estar na lista de clientes autorizados do provedor Google no Firebase Authentication (veja os passos manuais abaixo).
+- **`auth/permission-denied-on-the-service` no login**: a chave de API em uso não aceita pedidos de fora do site. Não defina `MONO_HABITS_FIREBASE_API_KEY` com a chave do site; use a padrão do pacote.
+- **`client_secret is missing`**: defina `MONO_HABITS_OAUTH_CLIENT_SECRET`.
 - **Erro de data/fuso**: passe o parâmetro opcional `timeZone` (ex.: `"America/Sao_Paulo"`) ou `today` (`"YYYY-MM-DD"`) nas chamadas.
 
 ---
 
-## 6. Passos manuais do dono do projeto (Google Cloud / Firebase / npm)
+## 6. Configuração do projeto (dono do projeto)
 
-Para que qualquer usuário consiga rodar `npx -y mono-habits-mcp login` sem configurar variáveis OAuth:
-
-1. **Criar cliente OAuth "Aplicativo para computador" no Google Cloud Console** (projeto `mono-habits`, número `423856759350`):
-   - Acesse **APIs e Serviços > Credenciais > Criar credenciais > ID do cliente OAuth**.
-   - Tipo: **Aplicativo para computador** (Desktop app).
-   - Nome sugerido: `MONO // HABITS MCP`.
-   - Guarde o **Client ID** e o **Client secret** (em apps desktop o secret não é confidencial; o fluxo usa PKCE).
-2. **Autorizar esse Client ID no Firebase Authentication**:
-   - No **Firebase Console > Authentication > Sign-in method > Google**.
-   - Na seção **Configuração do SDK da Web / Lista de permissões de IDs do cliente de projetos externos (Whitelist client IDs)**, adicione o **Client ID** criado acima e salve.
-   - *(Sem isso, o Firebase rejeita o `id_token` com `INVALID_IDP_RESPONSE` mesmo sendo do mesmo projeto Cloud.)*
-3. **Tela de consentimento OAuth fora do modo "Teste"**:
-   - Em **APIs e Serviços > Tela de permissão OAuth**, publique o app (**Em produção**).
-   - Em modo "Teste", apenas 100 usuários pré-cadastrados conseguem entrar e **o refresh token expira a cada 7 dias**.
-   - Como o MCP usa apenas os escopos básicos (`openid email profile`), não há escopos sensíveis/restritos.
-4. **Embutir as constantes padrão em `mcp/src/config.ts`** (opcional, para evitar que usuários precisem setar env vars):
-   - Preencha `DEFAULT_OAUTH_CLIENT_ID` e `DEFAULT_OAUTH_CLIENT_SECRET`.
-5. **Publicar no npm** (quando pronto):
-   - `cd mcp && npm run lint && npm run build && npm test && npm publish` (nome `mono-habits-mcp` verificado como disponível).
+- **Cliente OAuth:** `mono-habits MCP (desktop)`, tipo "App para computador", no projeto Google Cloud `mono-habits`. Por ser do mesmo projeto, não precisa entrar na lista de clientes externos do Firebase Authentication.
+- **Tela de consentimento:** em produção, só com os escopos básicos (`openid email profile`).
+- **Chave de API:** `mono-habits MCP`, sem restrição de aplicativo e limitada às APIs Identity Toolkit, Token Service e Cloud Firestore. É pública e não dá acesso a dados sem login. Em caso de abuso de cota, apague-a no Google Cloud e publique uma nova versão com outra: o site e o app Android usam chaves próprias.
+- **Pendente:** preencher `DEFAULT_OAUTH_CLIENT_SECRET` em `src/config.ts`, para o login funcionar sem variável de ambiente.
+- **Publicar no npm:** `cd mcp && npm run lint && npm run build && npm test && npm publish`.

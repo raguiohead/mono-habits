@@ -29,8 +29,16 @@ afterEach(() => {
 });
 
 describe('config e credenciais', () => {
-  it('falha com mensagem clara quando MONO_HABITS_OAUTH_CLIENT_ID não está definido', () => {
-    expect(() => getOAuthClientConfig({} as NodeJS.ProcessEnv)).toThrow(/MONO_HABITS_OAUTH_CLIENT_ID/);
+  it('usa o cliente OAuth padrão do projeto e aceita sobrescrita por variável de ambiente', () => {
+    expect(getOAuthClientConfig({} as NodeJS.ProcessEnv).clientId).toMatch(
+      /^423856759350-[a-z0-9]+\.apps\.googleusercontent\.com$/
+    );
+    expect(
+      getOAuthClientConfig({
+        MONO_HABITS_OAUTH_CLIENT_ID: 'outro-id',
+        MONO_HABITS_OAUTH_CLIENT_SECRET: 'outro-secret'
+      } as NodeJS.ProcessEnv)
+    ).toEqual({ clientId: 'outro-id', clientSecret: 'outro-secret' });
   });
 
   it('salva, lê e remove credenciais com permissão 0600', () => {

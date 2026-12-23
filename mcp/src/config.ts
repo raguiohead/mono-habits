@@ -2,11 +2,12 @@ import os from 'node:os';
 import path from 'node:path';
 
 /**
- * Configuração pública do app web do Firebase (copiada de `src/lib/firebaseConfig.ts`).
+ * Configuração pública do Firebase. A `apiKey` é exclusiva do MCP (a do site só aceita referenciadores HTTP)
+ * e está limitada às APIs Identity Toolkit, Token Service e Cloud Firestore.
  * O acesso aos dados continua 100% protegido pelas regras do Firestore e pelo login Google do usuário.
  */
 export const FIREBASE_CONFIG = {
-  apiKey: process.env.MONO_HABITS_FIREBASE_API_KEY || 'AIzaSyBOi3SkoF6Et81bLEzttdwdZXXP8AlPL-E',
+  apiKey: process.env.MONO_HABITS_FIREBASE_API_KEY || 'AIzaSyAXgweRDTgRW_0KR0tEJWwAPRuhquHYnbY',
   authDomain: process.env.MONO_HABITS_FIREBASE_AUTH_DOMAIN || 'mono-habits.firebaseapp.com',
   projectId: process.env.MONO_HABITS_FIREBASE_PROJECT_ID || 'mono-habits',
   storageBucket: process.env.MONO_HABITS_FIREBASE_STORAGE_BUCKET || 'mono-habits.firebasestorage.app',
@@ -33,7 +34,7 @@ export const USER_COLLECTIONS = [
  * Podem ser sobrescritos pelas variáveis `MONO_HABITS_OAUTH_CLIENT_ID` e `MONO_HABITS_OAUTH_CLIENT_SECRET`.
  * Enquanto não forem preenchidos, o comando `login` falha com uma mensagem clara.
  */
-export const DEFAULT_OAUTH_CLIENT_ID = '';
+export const DEFAULT_OAUTH_CLIENT_ID = '423856759350-ce47bdtj77ptdnje0gj7sj2ah11thjsr.apps.googleusercontent.com';
 export const DEFAULT_OAUTH_CLIENT_SECRET = '';
 
 export interface OAuthClientConfig {
