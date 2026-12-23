@@ -6,6 +6,7 @@ import { useSettings } from '@/context/SettingsContext';
 import { GRACE_BLOCK_MESSAGE, addGrace, getGraceBlock, graceRemaining, isGraced, monthKeyOf, removeGrace } from '@/lib/graces';
 import { isDataReady, mergeSessions, sortSessions } from '@/lib/pomo';
 import { withSanitizedCover } from '@/lib/covers';
+import { runToggleArchiveHabit } from '@/lib/archiveHabit';
 import { withSanitizedReminderTime } from '@/lib/habitReminders';
 import { addSlip, canSlipOn, removeSlip } from '@/lib/avoid';
 import { addDismissal, getGoalLock, shouldAutoComplete } from '@/lib/pomoGoals';
@@ -1107,45 +1108,33 @@ export const HabitsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     showToast(nextState ? 'Nome do hábito ocultado.' : 'Nome do hábito visível.');
   };
 
-  // Alternar Arquivamento
+  // Alternar Arquivamento (otimista: grava local e mostra toast na hora; nuvem em segundo plano)
   const toggleArchiveHabit = async (habit: Habit) => {
     const nextArchived = !habit.archived;
-    const updatedHabit = { ...habit, archived: nextArchived };
-
-    const persistArchiveState = async (target: Habit) => {
-      setHabits((prev) => {
-        const next = prev.map((h) => (h.id === target.id ? target : h));
-        saveLocalHabits(next);
-        return next;
-      });
-
-      if (user && db && isFirebaseConfigured) {
-        try {
-          const habitRef = doc(db, 'artifacts', appId, 'users', user.uid, 'habits', target.id);
-          await setDoc(habitRef, target);
-        } catch (err) {
-          console.error('Erro ao arquivar no Firestore:', err);
-        }
-      }
-    };
-
-    await persistArchiveState(updatedHabit);
-
-    if (nextArchived) {
-      let undone = false;
-      showToast('Hábito arquivado.', {
-        label: 'Desfazer',
-        onClick: () => {
-          if (undone) return;
-          undone = true;
-          void persistArchiveState({ ...updatedHabit, archived: false }).then(() => {
-            showToast('Hábito restaurado.');
-          });
-        }
-      });
-    } else {
-      showToast('Hábito restaurado.');
-    }
+    const activeDb = db;
+    const activeUser = user;
+    runToggleArchiveHabit({
+      habitId: habit.id,
+      nextArchived,
+      applyLocal: (id, archived) => {
+        const current = habitsRef.current.find((h) => h.id === id);
+        if (!current) return null;
+        const updated: Habit = { ...current, archived };
+        const nextList = habitsRef.current.map((h) => (h.id === id ? updated : h));
+        habitsRef.current = nextList;
+        saveLocalHabits(nextList);
+        setHabits(nextList);
+        return updated;
+      },
+      persistRemote:
+        activeUser && activeDb && isFirebaseConfigured
+          ? async (target) => {
+              const habitRef = doc(activeDb, 'artifacts', appId, 'users', activeUser.uid, 'habits', target.id);
+              await setDoc(habitRef, target);
+            }
+          : undefined,
+      showToast
+    });
   };
 
   // Excluir Hábito
