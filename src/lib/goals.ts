@@ -171,8 +171,6 @@ export interface PendingGoalOps {
   deletes: Record<string, number>;
 }
 
-export const EMPTY_PENDING_GOAL_OPS: PendingGoalOps = { upserts: {}, deletes: {} };
-
 export function sanitizePendingGoalOps(raw: unknown): PendingGoalOps {
   if (!raw || typeof raw !== 'object') return { upserts: {}, deletes: {} };
   const r = raw as Record<string, unknown>;
@@ -196,6 +194,14 @@ export interface GoalSyncDecisionInput {
   lastSyncedUid: string | null;
   hasMigrated: boolean;
   fromCache: boolean;
+  /** Verdadeiro quando o snapshot contém gravações locais ainda não confirmadas (eco local) */
+  hasPendingWrites?: boolean;
+  /** IDs individuais com `snap.metadata.hasPendingWrites === true` */
+  remotePendingWriteIds?: Set<string>;
+  /** Versões já tentadas nesta sessão (id -> updatedAt) para evitar laço de reenvio */
+  attemptedUpserts?: Record<string, number>;
+  /** Exclusões já tentadas nesta sessão (id -> deletedAt) para evitar laço de reenvio */
+  attemptedDeletes?: Record<string, number>;
   localGoals: Goal[];
   remoteGoals: Goal[];
   removedRemoteIds?: Set<string>;
@@ -217,9 +223,13 @@ export interface GoalSyncDecision {
  * Decisão pura de sincronização local ↔ nuvem para metas:
  * - Conta diferente (`lastSyncedUid !== null && lastSyncedUid !== uid`): descarta o local, não migra.
  * - Snapshot vazio vindo do cache (`fromCache`): não apaga dados locais nem marca migração.
- * - Primeira entrada da conta (`isInitialSnapshot && !hasMigrated`): mescla local → nuvem (LWW).
+ * - Eco local (`hasPendingWrites` ou doc em `remotePendingWriteIds`): nunca confirma upsert/delete nem marca migração.
+ * - Primeira entrada da conta (`isInitialSnapshot && !hasMigrated`): mescla local → nuvem (LWW),
+ *   sempre registrando pendência ao enfileirar `toUpload`.
  * - Após migração: a nuvem é a fonte da verdade; exclusões em outros aparelhos NÃO ressuscitam.
- *   Apenas metas com gravação local pendente (`pending.upserts`/`pending.deletes`) são preservadas/reenviadas.
+ *   Apenas metas com gravação local pendente (`pending.upserts`/`pending.deletes`) são preservadas.
+ * - Controle de tentativa por sessão (`attemptedUpserts`/`attemptedDeletes`): no máximo uma tentativa
+ *   por versão (`id + updatedAt` / `id + deletedAt`) por sessão, evitando laço em recusa do servidor.
  */
 export function reconcileGoalsSnapshot(input: GoalSyncDecisionInput): GoalSyncDecision {
   const {
@@ -227,12 +237,21 @@ export function reconcileGoalsSnapshot(input: GoalSyncDecisionInput): GoalSyncDe
     lastSyncedUid,
     hasMigrated,
     fromCache,
+    hasPendingWrites = false,
+    remotePendingWriteIds = new Set<string>(),
+    attemptedUpserts = {},
+    attemptedDeletes = {},
     localGoals,
     remoteGoals,
     removedRemoteIds = new Set<string>(),
     pending,
     isInitialSnapshot
   } = input;
+
+  const isServerConfirmed = !fromCache && !hasPendingWrites;
+  const isDocConfirmed = (id: string) => isServerConfirmed && !remotePendingWriteIds.has(id);
+  const canTryUpsert = (id: string, updatedAt: number) => attemptedUpserts[id] !== updatedAt;
+  const canTryDelete = (id: string, deletedAt: number) => attemptedDeletes[id] !== deletedAt;
 
   const isDifferentOwner = lastSyncedUid !== null && lastSyncedUid !== uid;
   if (isDifferentOwner) {
@@ -242,7 +261,7 @@ export function reconcileGoalsSnapshot(input: GoalSyncDecisionInput): GoalSyncDe
       toUpload: [],
       toDelete: [],
       nextPending: { upserts: {}, deletes: {} },
-      markMigrated: !fromCache,
+      markMigrated: isServerConfirmed,
       ignoredEmptyCache: false
     };
   }
@@ -281,18 +300,21 @@ export function reconcileGoalsSnapshot(input: GoalSyncDecisionInput): GoalSyncDe
     for (const g of merged) {
       const remote = remoteById.get(g.id);
       if (!remote || g.updatedAt > remote.updatedAt) {
-        toUpload.push(g);
-        if (!fromCache) {
-          nextPending.upserts[g.id] = g.updatedAt;
+        // Sempre registra pendência ao enfileirar envio (inclusive se o snapshot veio do cache não vazio)
+        nextPending.upserts[g.id] = g.updatedAt;
+        if (canTryUpsert(g.id, g.updatedAt)) {
+          toUpload.push(g);
         }
-      } else {
+      } else if (isDocConfirmed(g.id)) {
         delete nextPending.upserts[g.id];
       }
     }
-    for (const id of Object.keys(nextPending.deletes)) {
+    for (const [id, deletedAt] of Object.entries(nextPending.deletes)) {
       if (remoteById.has(id)) {
-        toDelete.push(id);
-      } else if (!fromCache) {
+        if (canTryDelete(id, deletedAt)) {
+          toDelete.push(id);
+        }
+      } else if (isServerConfirmed) {
         delete nextPending.deletes[id];
       }
     }
@@ -302,7 +324,7 @@ export function reconcileGoalsSnapshot(input: GoalSyncDecisionInput): GoalSyncDe
       toUpload,
       toDelete,
       nextPending,
-      markMigrated: !fromCache,
+      markMigrated: isServerConfirmed,
       ignoredEmptyCache: false
     };
   }
@@ -312,18 +334,23 @@ export function reconcileGoalsSnapshot(input: GoalSyncDecisionInput): GoalSyncDe
 
   for (const remote of remoteGoals) {
     if (remote.id in nextPending.deletes) {
-      toDelete.push(remote.id);
+      const deletedAt = nextPending.deletes[remote.id];
+      if (canTryDelete(remote.id, deletedAt)) {
+        toDelete.push(remote.id);
+      }
       continue;
     }
     const pendingUpdatedAt = nextPending.upserts[remote.id];
     const local = localById.get(remote.id);
     if (pendingUpdatedAt !== undefined && local && local.updatedAt > remote.updatedAt) {
-      // Edição local mais nova ainda não confirmada pelo servidor
+      // Edição local mais nova ainda não confirmada pelo servidor (mantém local e tenta no máx 1x por sessão)
       resultMap.set(remote.id, local);
-      toUpload.push(local);
+      if (canTryUpsert(remote.id, local.updatedAt)) {
+        toUpload.push(local);
+      }
     } else {
-      // Servidor confirmou (ou edição concorrente mais recente venceu)
-      if (pendingUpdatedAt !== undefined && !fromCache && remote.updatedAt >= pendingUpdatedAt) {
+      // Só limpa pendência quando o documento está realmente confirmado pelo servidor (nunca em eco local)
+      if (pendingUpdatedAt !== undefined && isDocConfirmed(remote.id) && remote.updatedAt >= pendingUpdatedAt) {
         delete nextPending.upserts[remote.id];
       }
       resultMap.set(remote.id, remote);
@@ -336,13 +363,15 @@ export function reconcileGoalsSnapshot(input: GoalSyncDecisionInput): GoalSyncDe
     if (removedRemoteIds.has(local.id) && !(local.id in nextPending.upserts)) continue;
     if (local.id in nextPending.upserts) {
       resultMap.set(local.id, local);
-      toUpload.push(local);
+      if (canTryUpsert(local.id, local.updatedAt)) {
+        toUpload.push(local);
+      }
     }
     // Caso contrário: excluída em outro aparelho -> não ressuscita
   }
 
-  // Limpa deletes já confirmados pelo servidor
-  if (!fromCache) {
+  // Só limpa deletes quando o servidor confirmou a ausência do documento (nunca em eco local)
+  if (isServerConfirmed) {
     for (const id of Object.keys(nextPending.deletes)) {
       if (!remoteById.has(id)) {
         delete nextPending.deletes[id];
