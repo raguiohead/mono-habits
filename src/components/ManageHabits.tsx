@@ -3,7 +3,7 @@ import { Plus, Edit3, Archive, RotateCcw, Trash2, Eye, EyeOff, Bell } from 'luci
 import { useHabits } from '@/context/HabitsContext';
 import { HabitIcon } from './HabitIcon';
 import { HabitCover } from './HabitCover';
-import { DAYS_SHORT } from '@/lib/dateUtils';
+import { formatFrequency } from '@/hooks/useHabitDayState';
 import { type Habit } from '@/types/habit';
 import { useDiscreet } from '@/context/SettingsContext';
 import { hideTitleButtonLabel } from '@/lib/discreet';
@@ -15,6 +15,7 @@ import { isValidTime } from '@/lib/settings';
 interface ManageHabitsProps {
   onOpenCreateModal: () => void;
   onOpenEditModal: (habit: Habit) => void;
+  onOpenHabitDetail: (habitId: string) => void;
   onConfirmDelete: (habit: Habit) => void;
 }
 
@@ -43,6 +44,7 @@ const MilestoneRow: React.FC<{ habit: Habit }> = ({ habit }) => {
 export const ManageHabits: React.FC<ManageHabitsProps> = ({
   onOpenCreateModal,
   onOpenEditModal,
+  onOpenHabitDetail,
   onConfirmDelete
 }) => {
   const { habits, toggleArchiveHabit, toggleHideTitle } = useHabits();
@@ -92,14 +94,6 @@ export const ManageHabits: React.FC<ManageHabitsProps> = ({
   const weeklyLabel = (habit: Habit) => {
     const target = targetForWeek(habit, weekStartKey(new Date())) ?? habit.weeklyTarget ?? 0;
     return `${target}x por semana`;
-  };
-
-  const formatFrequency = (freq: number[]) => {
-    if (!freq || freq.length === 0) return 'Nenhum dia';
-    if (freq.length === 7) return 'Todos os dias';
-    if (freq.length === 5 && [1, 2, 3, 4, 5].every((d) => freq.includes(d))) return 'Dias úteis (Seg-Sex)';
-    if (freq.length === 2 && [0, 6].every((d) => freq.includes(d))) return 'Fins de semana';
-    return freq.map((d) => DAYS_SHORT[d]).join(', ');
   };
 
   return (
@@ -195,11 +189,14 @@ export const ManageHabits: React.FC<ManageHabitsProps> = ({
         </div>
       ) : (
         <div className="space-y-2.5 lg:space-y-0 lg:grid lg:grid-cols-2 2xl:grid-cols-3 lg:gap-4">
-          {filteredHabits.map((habit) => (
+          {filteredHabits.map((habit) => {
+            const hidden = isHidden(habit);
+            return (
             <div
               key={habit.id}
               data-testid="manage-habit-card"
-              className="flex flex-col sm:flex-row sm:items-center sm:justify-between lg:flex-col lg:items-stretch lg:justify-between p-3.5 sm:p-4 lg:p-5 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:border-zinc-300 dark:hover:border-zinc-700 transition-colors shadow-xs gap-2 sm:gap-3 lg:gap-4"
+              onClick={() => onOpenHabitDetail(habit.id)}
+              className="flex flex-col sm:flex-row sm:items-center sm:justify-between lg:flex-col lg:items-stretch lg:justify-between p-3.5 sm:p-4 lg:p-5 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:border-zinc-300 dark:hover:border-zinc-700 transition-colors shadow-xs gap-2 sm:gap-3 lg:gap-4 cursor-pointer"
             >
               <div data-testid="manage-habit-info" className="flex items-center gap-3.5 min-w-0">
                 <div className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 overflow-hidden border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-800/60 text-zinc-700 dark:text-zinc-300">
@@ -210,14 +207,22 @@ export const ManageHabits: React.FC<ManageHabitsProps> = ({
                   )}
                 </div>
                 <div className="min-w-0">
-                  <p className="text-sm font-medium tracking-tight truncate text-zinc-900 dark:text-zinc-100">
-                    {isHidden(habit) ? (
-                      <span className="font-mono tracking-widest text-xs opacity-60">•••••••••••</span>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onOpenHabitDetail(habit.id);
+                    }}
+                    aria-label={`Ver detalhes de ${hidden ? 'hábito oculto' : habit.title}`}
+                    className="block max-w-full text-left text-sm font-medium tracking-tight truncate text-zinc-900 dark:text-zinc-100 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950 dark:focus-visible:ring-zinc-50"
+                  >
+                    {hidden ? (
+                      <span className="font-mono tracking-widest text-xs opacity-60" aria-hidden="true">•••••••••••</span>
                     ) : (
                       habit.title
                     )}
-                  </p>
-                  {habit.description && !isHidden(habit) && (
+                  </button>
+                  {habit.description && !hidden && (
                     <p className="text-xs text-zinc-600 dark:text-zinc-400 line-clamp-1 mt-0.5">{habit.description}</p>
                   )}
                   <div className="flex flex-wrap items-center gap-2 mt-1">
@@ -250,17 +255,23 @@ export const ManageHabits: React.FC<ManageHabitsProps> = ({
               <div className="flex items-center justify-end gap-1 shrink-0 lg:pt-3 lg:border-t lg:border-zinc-100 dark:lg:border-zinc-800/80">
                 <button
                   type="button"
-                  onClick={() => toggleHideTitle(habit)}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    toggleHideTitle(habit);
+                  }}
                   className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
                   aria-label={hideTitleButtonLabel(habit, discreet)}
                   title={hideTitleButtonLabel(habit, discreet)}
                 >
-                  {isHidden(habit) ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  {hidden ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
 
                 <button
                   type="button"
-                  onClick={() => onOpenEditModal(habit)}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onOpenEditModal(habit);
+                  }}
                   className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
                   aria-label="Editar dados do hábito"
                   title="Editar dados do hábito"
@@ -270,7 +281,10 @@ export const ManageHabits: React.FC<ManageHabitsProps> = ({
 
                 <button
                   type="button"
-                  onClick={() => toggleArchiveHabit(habit)}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    toggleArchiveHabit(habit);
+                  }}
                   className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
                   aria-label={habit.archived ? 'Restaurar hábito' : 'Arquivar hábito'}
                   title={habit.archived ? 'Restaurar hábito' : 'Arquivar hábito'}
@@ -280,7 +294,10 @@ export const ManageHabits: React.FC<ManageHabitsProps> = ({
 
                 <button
                   type="button"
-                  onClick={() => onConfirmDelete(habit)}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onConfirmDelete(habit);
+                  }}
                   className="min-w-[44px] min-h-[44px] ml-1.5 flex items-center justify-center rounded-xl text-zinc-600 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-zinc-50 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
                   aria-label="Excluir permanentemente"
                   title="Excluir permanentemente"
@@ -289,7 +306,8 @@ export const ManageHabits: React.FC<ManageHabitsProps> = ({
                 </button>
               </div>
             </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>

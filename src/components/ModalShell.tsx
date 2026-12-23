@@ -6,18 +6,24 @@ interface ModalShellProps {
   children: React.ReactNode;
   /** Classes de largura máxima do painel (padrão: max-w-md) */
   widthClass?: string;
+  /** Posicionamento no celular: 'sheet' (padrão, bottom sheet < 640px) ou 'center' (sempre centralizado) */
+  placement?: 'sheet' | 'center';
+  /** 'panel' (padrão): todo o painel rola; 'content': o painel usa flex-col sem padding para cabeçalho/rodapé fixos */
+  scrollLayout?: 'panel' | 'content';
 }
 
 /**
  * Casca de modal acessível: role="dialog", fecha com Esc ou clique no fundo,
  * prende o foco dentro do painel e o devolve ao elemento anterior ao fechar.
- * Bottom sheet em telas < 640px.
+ * Bottom sheet em telas < 640px quando placement='sheet'.
  */
 export const ModalShell: React.FC<ModalShellProps> = ({
   labelledBy,
   onClose,
   children,
-  widthClass = 'sm:max-w-md'
+  widthClass = 'sm:max-w-md',
+  placement = 'sheet',
+  scrollLayout = 'panel'
 }) => {
   const panelRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
@@ -61,9 +67,16 @@ export const ModalShell: React.FC<ModalShellProps> = ({
     };
   }, []);
 
+  const centered = placement === 'center';
+  const contentScroll = scrollLayout === 'content';
+
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/60 backdrop-blur-xs animate-fadeIn"
+      className={
+        centered
+          ? 'fixed inset-0 z-50 flex items-center justify-center p-4 pt-[calc(1rem+env(safe-area-inset-top,0px))] pb-[calc(1rem+env(safe-area-inset-bottom,0px))] bg-black/60 backdrop-blur-xs animate-fadeIn'
+          : 'fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/60 backdrop-blur-xs animate-fadeIn'
+      }
       onClick={onClose}
     >
       <div
@@ -72,7 +85,11 @@ export const ModalShell: React.FC<ModalShellProps> = ({
         aria-modal="true"
         aria-labelledby={labelledBy}
         onClick={(e) => e.stopPropagation()}
-        className={`w-full ${widthClass} rounded-t-3xl sm:rounded-3xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121215] text-zinc-950 dark:text-zinc-50 p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] shadow-2xl max-h-[92vh] overflow-y-auto`}
+        className={`w-full ${widthClass} ${
+          centered
+            ? `rounded-3xl ${contentScroll ? 'flex flex-col overflow-hidden' : 'p-6 overflow-y-auto'} max-h-[calc(100dvh-2rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))]`
+            : `rounded-t-3xl sm:rounded-3xl ${contentScroll ? 'flex flex-col overflow-hidden' : 'p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] overflow-y-auto'} max-h-[92vh]`
+        } border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121215] text-zinc-950 dark:text-zinc-50 shadow-2xl`}
       >
         {children}
       </div>
