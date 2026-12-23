@@ -1,5 +1,5 @@
-import React from 'react';
-import { Check, Trash2, Edit2, ArrowUp, ArrowDown } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Check, Trash2, Edit2, ArrowUp, ArrowDown, MoreHorizontal } from 'lucide-react';
 import { type PomoTask } from '@/types/habit';
 import { type TaskProgress } from '@/lib/tasks';
 import { pluralize } from '@/lib/pluralize';
@@ -40,33 +40,59 @@ export const TaskRow: React.FC<TaskRowProps> = ({
   onDelete,
   compact = false
 }) => {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [menuOpen]);
+
   return (
     <li
       data-testid="task-row"
       data-overdue={overdue ? 'true' : undefined}
-      className={`p-3.5 sm:px-4 rounded-2xl border bg-white dark:bg-zinc-900/60 flex flex-col justify-between gap-3 text-xs transition-colors hover:bg-zinc-50/70 dark:hover:bg-zinc-900 ${
-        compact ? '' : 'sm:flex-row sm:items-center'
+      className={`p-3 sm:px-4 rounded-2xl border bg-white dark:bg-zinc-900/60 flex flex-col justify-between gap-2 text-xs transition-colors hover:bg-zinc-50/70 dark:hover:bg-zinc-900 ${
+        compact ? '' : 'sm:flex-row sm:items-center sm:gap-3'
       } ${
         overdue
           ? 'border-dashed border-zinc-400 dark:border-zinc-600'
           : 'border-zinc-200 dark:border-zinc-800'
       }`}
     >
-      <div className={`flex items-start gap-3 min-w-0 flex-1 ${compact ? '' : 'sm:items-center'}`}>
+      <div className={`flex items-start gap-1.5 min-w-0 flex-1 ${compact ? '' : 'sm:items-center sm:gap-2'}`}>
         <button
           type="button"
           onClick={onToggleDone}
           role="checkbox"
           aria-checked={task.done}
           aria-label={`Marcar "${displayTitle}" como concluída`}
-          className={`relative w-5 h-5 rounded-md border border-zinc-300 dark:border-zinc-700 flex items-center justify-center shrink-0 mt-0.5 hover:border-zinc-950 dark:hover:border-zinc-50 transition-colors before:absolute before:-inset-3 before:content-[''] ${
-            compact ? '' : 'sm:mt-0'
+          className={`w-11 h-11 -ml-2 -my-2 rounded-xl flex items-center justify-center shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950 dark:focus-visible:ring-zinc-50 ${
+            compact ? '' : 'sm:my-0'
           }`}
         >
-          {task.done && <Check className="w-3.5 h-3.5 text-zinc-950 dark:text-zinc-50" />}
+          <span className="w-5 h-5 rounded-md border border-zinc-300 dark:border-zinc-700 flex items-center justify-center hover:border-zinc-950 dark:hover:border-zinc-50 transition-colors">
+            {task.done && <Check className="w-3.5 h-3.5 text-zinc-950 dark:text-zinc-50" />}
+          </span>
         </button>
 
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 pt-0.5 sm:pt-0">
           <p
             className="text-sm font-medium text-zinc-950 dark:text-zinc-50 truncate"
             title={displayTitle}
@@ -95,12 +121,12 @@ export const TaskRow: React.FC<TaskRowProps> = ({
       </div>
 
       <div
-        className={`flex items-center justify-between gap-3 shrink-0 pl-8 ${
-          compact ? '' : 'sm:justify-end sm:pl-0'
+        className={`flex items-center justify-between gap-2 shrink-0 pl-9 min-w-0 ${
+          compact ? '' : 'sm:justify-end sm:pl-0 sm:gap-3'
         }`}
       >
         {/* Progresso visual (bolinhas) e contador */}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 min-w-0">
           <div
             className="flex items-center gap-1"
             aria-label={`Progresso: ${progress.done} de ${pluralize(progress.target, 'pomo', 'pomos')}`}
@@ -128,41 +154,110 @@ export const TaskRow: React.FC<TaskRowProps> = ({
           </span>
         </div>
 
-        {/* Ações: Reordenar, Editar, Excluir */}
-        <div className="flex items-center gap-1 text-zinc-500 dark:text-zinc-400">
+        {/* Ações mobile (< 640px): Editar e menu "Mais ações" com alvos de 44px */}
+        <div ref={menuRef} className="relative flex items-center gap-1 text-zinc-500 dark:text-zinc-400 sm:hidden">
+          <button
+            type="button"
+            onClick={onEdit}
+            aria-label="Editar tarefa"
+            className="w-11 h-11 rounded-xl flex items-center justify-center hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950 dark:focus-visible:ring-zinc-50"
+          >
+            <Edit2 className="w-4 h-4" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setMenuOpen((open) => !open)}
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
+            aria-label="Mais ações da tarefa"
+            className="w-11 h-11 -mr-1.5 rounded-xl flex items-center justify-center hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950 dark:focus-visible:ring-zinc-50"
+          >
+            <MoreHorizontal className="w-4 h-4" aria-hidden="true" />
+          </button>
+
+          {menuOpen && (
+            <div
+              role="menu"
+              aria-label={`Ações para ${displayTitle}`}
+              className="absolute right-0 bottom-full mb-1 z-30 min-w-[180px] p-1 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121215] shadow-xl space-y-0.5"
+            >
+              <button
+                type="button"
+                role="menuitem"
+                disabled={!canMoveUp}
+                onClick={() => {
+                  setMenuOpen(false);
+                  onMoveUp();
+                }}
+                className="w-full min-h-[44px] px-3 rounded-xl flex items-center gap-2.5 text-xs font-medium text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-35 disabled:pointer-events-none transition-colors"
+              >
+                <ArrowUp className="w-4 h-4" aria-hidden="true" />
+                <span>Mover para cima</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                disabled={!canMoveDown}
+                onClick={() => {
+                  setMenuOpen(false);
+                  onMoveDown();
+                }}
+                className="w-full min-h-[44px] px-3 rounded-xl flex items-center gap-2.5 text-xs font-medium text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-35 disabled:pointer-events-none transition-colors"
+              >
+                <ArrowDown className="w-4 h-4" aria-hidden="true" />
+                <span>Mover para baixo</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setMenuOpen(false);
+                  onDelete();
+                }}
+                className="w-full min-h-[44px] px-3 rounded-xl flex items-center gap-2.5 text-xs font-medium text-zinc-900 dark:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+              >
+                <Trash2 className="w-4 h-4" aria-hidden="true" />
+                <span>Excluir tarefa</span>
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Ações desktop (>= 640px): Reordenar, Editar, Excluir */}
+        <div className="hidden sm:flex items-center gap-1 text-zinc-500 dark:text-zinc-400">
           <button
             type="button"
             onClick={onMoveUp}
             disabled={!canMoveUp}
             aria-label="Mover tarefa para cima"
-            className="w-7 h-7 rounded-lg flex items-center justify-center hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-20 transition-colors"
+            className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-20 transition-colors"
           >
-            <ArrowUp className="w-3.5 h-3.5" />
+            <ArrowUp className="w-3.5 h-3.5" aria-hidden="true" />
           </button>
           <button
             type="button"
             onClick={onMoveDown}
             disabled={!canMoveDown}
             aria-label="Mover tarefa para baixo"
-            className="w-7 h-7 rounded-lg flex items-center justify-center hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-20 transition-colors"
+            className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-20 transition-colors"
           >
-            <ArrowDown className="w-3.5 h-3.5" />
+            <ArrowDown className="w-3.5 h-3.5" aria-hidden="true" />
           </button>
           <button
             type="button"
             onClick={onEdit}
             aria-label="Editar tarefa"
-            className="w-7 h-7 rounded-lg flex items-center justify-center hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+            className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
           >
-            <Edit2 className="w-3.5 h-3.5" />
+            <Edit2 className="w-3.5 h-3.5" aria-hidden="true" />
           </button>
           <button
             type="button"
             onClick={onDelete}
             aria-label="Excluir tarefa"
-            className="w-7 h-7 rounded-lg flex items-center justify-center hover:text-red-500 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+            className="w-8 h-8 rounded-lg flex items-center justify-center hover:text-red-500 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
           >
-            <Trash2 className="w-3.5 h-3.5" />
+            <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
           </button>
         </div>
       </div>

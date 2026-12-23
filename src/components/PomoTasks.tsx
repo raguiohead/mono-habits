@@ -177,23 +177,25 @@ export const PomoTasks: React.FC<PomoTasksProps> = ({
                     key={task.id}
                     className="p-3 sm:px-4 flex items-center justify-between gap-3 text-xs opacity-75 hover:opacity-100 transition-opacity"
                   >
-                    <div className="flex items-center gap-3 min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5 min-w-0 flex-1">
                       <button
                         type="button"
                         onClick={() => toggleTaskDone(task.id)}
                         role="checkbox"
                         aria-checked={true}
                         aria-label={`Reabrir tarefa "${displayTaskTitle(task)}"`}
-                        className="w-5 h-5 rounded-md bg-zinc-950 text-zinc-50 dark:bg-zinc-50 dark:text-zinc-950 flex items-center justify-center shrink-0"
+                        className="w-11 h-11 -ml-2 -my-2 rounded-xl flex items-center justify-center shrink-0"
                       >
-                        <Check className="w-3.5 h-3.5" />
+                        <span className="w-5 h-5 rounded-md bg-zinc-950 text-zinc-50 dark:bg-zinc-50 dark:text-zinc-950 flex items-center justify-center">
+                          <Check className="w-3.5 h-3.5" />
+                        </span>
                       </button>
                       <span className="text-sm line-through text-zinc-500 dark:text-zinc-400 truncate">
                         {displayTaskTitle(task)}
                       </span>
                     </div>
 
-                    <div className="flex items-center gap-3 shrink-0">
+                    <div className="flex items-center gap-2 shrink-0">
                       <span className="font-mono text-[11px] text-zinc-500 dark:text-zinc-400 tabular-nums">
                         {formatFractionUnit(prog.done, prog.target, 'pomo', 'pomos')}
                       </span>
@@ -201,9 +203,9 @@ export const PomoTasks: React.FC<PomoTasksProps> = ({
                         type="button"
                         onClick={() => setTaskToDelete(task)}
                         aria-label="Excluir tarefa concluída"
-                        className="w-7 h-7 rounded-lg flex items-center justify-center text-zinc-400 hover:text-red-500 transition-colors"
+                        className="w-11 h-11 -mr-2 -my-2 rounded-xl flex items-center justify-center text-zinc-400 hover:text-red-500 transition-colors"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
+                        <Trash2 className="w-4 h-4" />
                       </button>
                     </div>
                   </li>
