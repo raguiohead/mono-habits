@@ -150,7 +150,7 @@ export const FAQ: FaqItem[] = [
     category: 'pomo',
     question: 'Como criar uma tarefa rápido?',
     answer:
-      'Toque no + da barra inferior e escolha Tarefa, ou segure o ícone do app no Android e toque em "Nova tarefa". Escreva do jeito que falaria: "ligar para o banco amanhã 19h 2p" vira uma tarefa para amanhã às 19:00 com 2 pomos. O app entende hoje, amanhã, dias da semana, datas (18/12) e horários (19h, às 7).'
+      'No celular, toque no + da barra inferior e escolha Tarefa, ou segure o ícone do app no Android e toque em "Nova tarefa". No computador, clique em "Novo hábito ou tarefa" na barra lateral ou pressione N. Escreva do jeito que falaria: "ligar para o banco amanhã 19h 2p" vira uma tarefa para amanhã às 19:00 com 2 pomos. O app entende hoje, amanhã, dias da semana, datas (18/12) e horários (19h, às 7).'
   },
   {
     id: 'conta-precisa',

@@ -7,6 +7,7 @@ import { formatFriendlyDate, toDateKey } from '@/lib/dateUtils';
 import { displayTitle } from '@/lib/discreet';
 import { graceRemaining, monthKeyOf } from '@/lib/graces';
 import {
+  defaultReplanDestinations,
   type ReplanDestination,
   type ReplanGraceCandidate,
   type ReplanPlan,
@@ -54,14 +55,10 @@ export const ReplanModal: React.FC<ReplanModalProps> = ({
     return map;
   }, [habits]);
 
-  // Destino por tarefa (padrão: Amanhã)
-  const [destinations, setDestinations] = useState<Record<string, ReplanDestination>>(() => {
-    const initial: Record<string, ReplanDestination> = {};
-    for (const task of [...plan.overdueTasks, ...plan.todayOpenTasks]) {
-      initial[task.id] = 'tomorrow';
-    }
-    return initial;
-  });
+  // Destino por tarefa: "Hoje" para atrasadas, "Amanhã" para tarefas de hoje à noite
+  const [destinations, setDestinations] = useState<Record<string, ReplanDestination>>(() =>
+    defaultReplanDestinations(plan)
+  );
 
   // Graças de ontem: desligado por padrão (graças são poucas)
   const [graceSelections, setGraceSelections] = useState<Record<string, boolean>>({});
@@ -72,9 +69,10 @@ export const ReplanModal: React.FC<ReplanModalProps> = ({
     if (applying) return;
     setApplying(true);
     try {
+      const defaults = defaultReplanDestinations(plan);
       const moves: TaskMove[] = allTasks.map((task) => ({
         taskId: task.id,
-        to: destinations[task.id] ?? 'tomorrow'
+        to: destinations[task.id] ?? defaults[task.id] ?? 'tomorrow'
       }));
       const selectedGraces = plan.graceCandidates.filter((c) => Boolean(graceSelections[c.habitId]));
       await onApply({ moves, selectedGraces });
@@ -114,7 +112,8 @@ export const ReplanModal: React.FC<ReplanModalProps> = ({
             </h4>
             <div className="space-y-3.5">
               {allTasks.map((task) => {
-                const selected = destinations[task.id] ?? 'tomorrow';
+                const defaults = defaultReplanDestinations(plan);
+                const selected = destinations[task.id] ?? defaults[task.id] ?? 'tomorrow';
                 return (
                   <div key={task.id} className="space-y-2">
                     <div className="flex items-baseline justify-between gap-2">

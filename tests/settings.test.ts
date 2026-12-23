@@ -2,7 +2,9 @@ import { describe, it, expect } from 'vitest';
 import {
   buildNativeReminderPlan,
   DEFAULT_SETTINGS,
+  formatIntegrationsSummary,
   isValidTime,
+  resolveIsDark,
   sanitizeSettings,
   shouldSendReminder
 } from '@/lib/settings';
@@ -208,6 +210,32 @@ describe('buildNativeReminderPlan', () => {
 
     expect(plan.scheduled[0]?.offset).toBe(0);
     expect(plan.scheduled[0]?.body).toContain('50%');
+  });
+});
+
+describe('resolveIsDark', () => {
+  it('respeita escolha explícita e segue o sistema quando system', () => {
+    expect(resolveIsDark('dark', false)).toBe(true);
+    expect(resolveIsDark('light', true)).toBe(false);
+    expect(resolveIsDark('system', true)).toBe(true);
+    expect(resolveIsDark('system', false)).toBe(false);
+  });
+});
+
+describe('formatIntegrationsSummary', () => {
+  it('resume o estado real de Tasks e Agenda', () => {
+    expect(formatIntegrationsSummary({ googleTasksConnected: false, googleCalendarConnected: false })).toBe(
+      'Nenhuma integração ativa'
+    );
+    expect(formatIntegrationsSummary({ googleTasksConnected: true, googleCalendarConnected: false })).toBe(
+      'Google Tasks conectado · Agenda desligada'
+    );
+    expect(formatIntegrationsSummary({ googleTasksConnected: false, googleCalendarConnected: true })).toBe(
+      'Google Tasks desligado · Agenda conectada'
+    );
+    expect(formatIntegrationsSummary({ googleTasksConnected: true, googleCalendarConnected: true })).toBe(
+      'Google Tasks e Agenda conectados'
+    );
   });
 });
 

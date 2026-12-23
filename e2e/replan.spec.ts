@@ -62,9 +62,9 @@ async function seedReplanScenario(page: Page) {
 }
 
 test.describe('Replanejar o dia', () => {
-  test('move tarefas atrasadas para amanhã por padrão sem gastar graça, e permite desfazer', async ({ page }) => {
+  test('move tarefas atrasadas para hoje por padrão sem gastar graça, e permite desfazer', async ({ page }) => {
     const problems = collectConsoleProblems(page);
-    const { yesterdayKey, tomorrowKey } = await seedReplanScenario(page);
+    const { yesterdayKey, todayKey } = await seedReplanScenario(page);
 
     const notice = page.getByRole('region', { name: 'Replanejar o dia' });
     await expect(notice).toBeVisible();
@@ -74,7 +74,7 @@ test.describe('Replanejar o dia', () => {
 
     const dialog = page.getByRole('dialog', { name: 'Replanejar' });
     await expect(dialog).toBeVisible();
-    await expect(dialog.getByRole('radio', { name: 'Amanhã' })).toHaveAttribute('aria-checked', 'true');
+    await expect(dialog.getByRole('radio', { name: 'Hoje' })).toHaveAttribute('aria-checked', 'true');
     const graceSwitch = dialog.getByRole('switch', { name: /Treino de força/ });
     await expect(graceSwitch).toHaveAttribute('aria-checked', 'false');
 
@@ -88,7 +88,7 @@ test.describe('Replanejar o dia', () => {
       tasks: JSON.parse(localStorage.getItem('mono_habits_tasks_v1') || '[]'),
       graces: JSON.parse(localStorage.getItem('mono_habits_graces_v1') || '{}')
     }));
-    expect(afterApply.tasks[0].dueDate).toBe(tomorrowKey);
+    expect(afterApply.tasks[0].dueDate).toBe(todayKey);
     expect(afterApply.tasks[0].dueTime).toBeUndefined();
     expect(afterApply.graces).toEqual({});
 
@@ -108,7 +108,7 @@ test.describe('Replanejar o dia', () => {
   });
 
   test('aplica dia de graça apenas quando o switch é ligado e restaura ambos ao desfazer', async ({ page }) => {
-    const { yesterdayKey, tomorrowKey } = await seedReplanScenario(page);
+    const { yesterdayKey, todayKey } = await seedReplanScenario(page);
 
     const notice = page.getByRole('region', { name: 'Replanejar o dia' });
     await notice.getByRole('button', { name: 'Replanejar' }).click();
@@ -125,7 +125,7 @@ test.describe('Replanejar o dia', () => {
       tasks: JSON.parse(localStorage.getItem('mono_habits_tasks_v1') || '[]'),
       graces: JSON.parse(localStorage.getItem('mono_habits_graces_v1') || '{}')
     }));
-    expect(afterApply.tasks[0].dueDate).toBe(tomorrowKey);
+    expect(afterApply.tasks[0].dueDate).toBe(todayKey);
     expect(afterApply.graces[yesterdayKey]).toEqual(['habit-replan-1']);
 
     await page.getByRole('button', { name: 'Desfazer' }).click();

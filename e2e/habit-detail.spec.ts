@@ -130,6 +130,7 @@ test.describe('Modal central de detalhes do hábito', () => {
     await page.getByRole('button', { name: 'Criar', exact: true }).click();
     await page.getByRole('dialog').getByRole('button', { name: /Hábito/ }).click();
     await page.locator('#habit-title').fill('Segredo pessoal');
+    await page.getByRole('button', { name: 'Mais opções' }).click();
     await page.locator('#habit-description').fill('Descrição confidencial do hábito');
     await page.getByRole('radio', { name: 'Quantidade' }).click();
     await page.locator('#habit-amount-target').fill('5');
@@ -155,6 +156,7 @@ test.describe('Modal central de detalhes do hábito', () => {
     await page.getByRole('button', { name: 'Criar', exact: true }).click();
     await page.getByRole('dialog').getByRole('button', { name: /Hábito/ }).click();
     await page.locator('#habit-title').fill('Alongar manhã');
+    await page.getByRole('button', { name: 'Mais opções' }).click();
     await page.getByRole('switch', { name: /Lembrar neste horário/ }).click();
     await page.locator('#habit-reminder-time').fill('09:00');
     await page.getByRole('button', { name: 'Criar Hábito' }).click();

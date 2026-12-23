@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import { useAppLock } from '@/context/LockContext';
 import { useHabits } from '@/context/HabitsContext';
+import { useCalendar } from '@/context/CalendarContext';
 import { useSettings } from '@/context/SettingsContext';
 import { isFirebaseConfigured } from '@/lib/firebase';
 import { exportLocalData } from '@/lib/storage';
@@ -38,7 +39,15 @@ import {
   showSystemNotification
 } from '@/lib/notifications';
 import { fetchLatestRelease, isNewerVersion, setLastUpdateCheckAt } from '@/lib/appUpdate';
-import { isValidTime, type DiscreetMode, type FocusLayout, type MotionPref, type TextSize } from '@/lib/settings';
+import {
+  formatIntegrationsSummary,
+  isValidTime,
+  type DiscreetMode,
+  type FocusLayout,
+  type MotionPref,
+  type TextSize,
+  type ThemePref
+} from '@/lib/settings';
 import { Avatar } from './Avatar';
 import { ModalShell } from './ModalShell';
 import { BTN, BTN_PRIMARY, SectionTitle, Switch } from './settingsControls';
@@ -120,6 +129,12 @@ const MOTION_OPTIONS: { value: MotionPref; label: string }[] = [
   { value: 'full', label: 'Completo' }
 ];
 
+const THEME_OPTIONS: { value: ThemePref; label: string }[] = [
+  { value: 'light', label: 'Claro' },
+  { value: 'dark', label: 'Escuro' },
+  { value: 'system', label: 'Sistema' }
+];
+
 type Confirm = 'device' | 'account' | null;
 
 /** Telas das Configurações: o menu principal e uma subtela por categoria */
@@ -184,8 +199,9 @@ const SubHeader: React.FC<{ id: string; title: string; onBack: () => void; onClo
 );
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose }) => {
-  const { user, loginWithGoogle, logout, deleteAccount, clearDeviceData, showToast } = useHabits();
+  const { user, themePref, setThemePref, loginWithGoogle, logout, deleteAccount, clearDeviceData, showToast } = useHabits();
   const { settings, updateSettings } = useSettings();
+  const { enabled: calendarEnabled } = useCalendar();
   const lock = useAppLock();
   const [view, setView] = useState<SettingsView>('main');
   const [confirm, setConfirm] = useState<Confirm>(null);
@@ -658,9 +674,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                 Hábitos destacados (até 2, ao editar um hábito) ficam fixados no topo; no Bento e em Capas ocupam a largura toda. Em Capas, cada hábito vira um cartão com a imagem em destaque.
               </p>
             </div>
-            <p className="text-[11px] text-zinc-600 dark:text-zinc-400">
-              O tema claro ou escuro muda no botão de sol/lua no topo do app.
-            </p>
+            <div className="space-y-1.5">
+              <p className="text-xs font-medium">Tema</p>
+              <Segmented label="Tema" value={themePref} options={THEME_OPTIONS} onChange={setThemePref} />
+              <p className="text-[11px] text-zinc-600 dark:text-zinc-400">
+                “Sistema” segue o tema do seu aparelho. O botão de sol/lua no topo continua funcionando como atalho.
+              </p>
+            </div>
           </section>
 
           <section className={CARD}>
@@ -849,6 +869,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
       : `${settings.graceDaysPerMonth} ${settings.graceDaysPerMonth === 1 ? 'dia' : 'dias'} de graça por mês`,
     settings.sound || settings.vibration ? [settings.sound && 'som', settings.vibration && 'vibração'].filter(Boolean).join(' e ') : 'sem som'
   ].join(' · ');
+  const integrationsSummary = formatIntegrationsSummary({
+    googleTasksConnected: Boolean(settings.googleTasks),
+    googleCalendarConnected: calendarEnabled
+  });
 
   return (
     <ModalShell labelledBy="settings-title" onClose={close}>
@@ -889,7 +913,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
           <CategoryRow icon={<Lock className="w-4 h-4" />} title="Privacidade e bloqueio" summary={privacySummary} onClick={() => setView('privacy')} />
           <CategoryRow icon={<LayoutGrid className="w-4 h-4" />} title="Aparência e acessibilidade" summary={appearanceSummary} onClick={() => setView('appearance')} />
           <CategoryRow icon={<Flame className="w-4 h-4" />} title="Hábitos e ofensiva" summary={habitsSummary} onClick={() => setView('habits')} />
-          <CategoryRow icon={<Link2 className="w-4 h-4" />} title="Integrações" summary="Google Tasks e Google Agenda" onClick={() => setView('integrations')} />
+          <CategoryRow icon={<Link2 className="w-4 h-4" />} title="Integrações" summary={integrationsSummary} onClick={() => setView('integrations')} />
         </nav>
 
         <nav aria-label="Dados e ajuda" className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/60 dark:bg-zinc-900/40 overflow-hidden divide-y divide-zinc-200/70 dark:divide-zinc-800">

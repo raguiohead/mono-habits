@@ -254,8 +254,16 @@ export const PomoView: React.FC = () => {
       )}
 
       {/* Vincular o foco a um hábito e/ou a uma tarefa (somente ocioso, em foco) */}
-      {idle && kind === 'focus' && (linkableHabits.length > 0 || linkableTasks.length > 0) && (
-        <div className="w-full grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2 gap-3">
+      {idle && kind === 'focus' && (linkableHabits.length > 0 || linkableTasks.length > 0) && (() => {
+        const bothVisible = linkableHabits.length > 0 && linkableTasks.length > 0;
+        return (
+        <div
+          className={`w-full ${
+            bothVisible
+              ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2 gap-3'
+              : 'max-w-xs mx-auto'
+          }`}
+        >
           {linkableHabits.length > 0 && (
             <div className="space-y-1.5">
               <label
@@ -307,7 +315,8 @@ export const PomoView: React.FC = () => {
             </div>
           )}
         </div>
-      )}
+        );
+      })()}
 
       {/* Controles */}
       <div className="flex items-center gap-3">

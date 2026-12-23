@@ -1,14 +1,16 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Plus, Sparkles, Calendar, ChevronDown } from 'lucide-react';
+import { Plus, Sparkles, Calendar, ChevronDown, Check, Edit2 } from 'lucide-react';
 import { WeeklyStrip } from './WeeklyStrip';
 import { HabitItem } from './HabitItem';
 import { Monolith } from './Monolith';
 import { DayTimeline } from './DayTimeline';
 import { PomoTasks } from './PomoTasks';
+import { TaskEditModal } from './TaskEditModal';
 import { InlineNotice } from './InlineNotice';
 import { ReplanModal } from './ReplanModal';
 import { useHabits } from '@/context/HabitsContext';
 import { useTasks } from '@/context/TasksContext';
+import { formatTaskDue, getTodayAndOverdueTasks, isTaskOverdue } from '@/lib/tasks';
 import { DESKTOP_MEDIA_QUERY, useMediaQuery } from '@/hooks/useMediaQuery';
 import { parseDateKey, formatFriendlyDate, toDateKey } from '@/lib/dateUtils';
 import {
@@ -62,7 +64,7 @@ export const DailyFocus: React.FC<DailyFocusProps> = ({
     seedStarterHabits,
     setActiveTab
   } = useHabits();
-  const { tasks, updateTasksBatch } = useTasks();
+  const { tasks, updateTask, toggleTaskDone, updateTasksBatch } = useTasks();
 
   const selectedDate = useMemo(() => parseDateKey(selectedDateKey), [selectedDateKey]);
 
@@ -110,7 +112,7 @@ export const DailyFocus: React.FC<DailyFocusProps> = ({
   const monolithLabel = useMemo(() => monolithAriaLabel(monolith), [monolith]);
 
   // Layout bento: grade de 2 colunas, com os hábitos em destaque ocupando a largura toda
-  const { settings, updateSettings } = useSettings();
+  const { settings, updateSettings, discreet } = useSettings();
   const focusView = settings.focusView;
   const bento = settings.focusLayout === 'bento';
   const gallery = settings.focusLayout === 'gallery';
@@ -283,6 +285,11 @@ export const DailyFocus: React.FC<DailyFocusProps> = ({
   // conclusão da seção não mudar; ao concluir (ou reabrir) a seção, volta ao comportamento automático.
   const [overrides, setOverrides] = useState<Partial<Record<HabitPeriod, { open: boolean; complete: boolean }>>>({});
   useEffect(() => setOverrides({}), [selectedDateKey]);
+
+  // Tarefas atrasadas e de hoje na visão Lista (não entram no progresso dos hábitos)
+  const [todayTasksOpen, setTodayTasksOpen] = useState(true);
+  const [editingTask, setEditingTask] = useState<PomoTask | null>(null);
+  const todayTasks = useMemo(() => getTodayAndOverdueTasks(tasks, now), [tasks, now]);
 
   const isDesktop = useMediaQuery(DESKTOP_MEDIA_QUERY);
 
@@ -562,9 +569,101 @@ export const DailyFocus: React.FC<DailyFocusProps> = ({
 
               {/* Lista de Hábitos */}
               {habitsSection}
+
+              {/* Tarefas de hoje (atrasadas e de hoje) */}
+              {todayTasks.length > 0 && (
+                <section aria-label="Tarefas de hoje" className="space-y-2.5 pt-2">
+                  <button
+                    type="button"
+                    aria-expanded={todayTasksOpen}
+                    aria-controls="focus-today-tasks-panel"
+                    onClick={() => setTodayTasksOpen((open) => !open)}
+                    className="w-full min-h-[44px] px-1 flex items-center justify-between gap-3 text-xs font-mono uppercase tracking-wider text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-50 transition-colors"
+                  >
+                    <span>Tarefas de hoje ({todayTasks.length})</span>
+                    <ChevronDown
+                      className={`w-4 h-4 transition-transform ${todayTasksOpen ? 'rotate-180' : ''}`}
+                      aria-hidden="true"
+                    />
+                  </button>
+
+                  {todayTasksOpen && (
+                    <ul id="focus-today-tasks-panel" className="space-y-2">
+                      {todayTasks.map((task) => {
+                        const label = discreet ? '••••• (Tarefa)' : task.title;
+                        const overdue = isTaskOverdue(task, now);
+                        const due = task.dueDate ? formatTaskDue(task.dueDate, task.dueTime, now) : undefined;
+                        return (
+                          <li
+                            key={task.id}
+                            data-testid="focus-today-task"
+                            className={`p-3 rounded-2xl border bg-white dark:bg-zinc-900/60 flex items-center gap-2 transition-colors ${
+                              overdue
+                                ? 'border-dashed border-zinc-400 dark:border-zinc-600'
+                                : 'border-zinc-200 dark:border-zinc-800'
+                            }`}
+                          >
+                            <button
+                              type="button"
+                              role="checkbox"
+                              aria-checked={task.done}
+                              aria-label={`Marcar "${label}" como concluída`}
+                              onClick={() => void toggleTaskDone(task.id)}
+                              className="w-11 h-11 -m-1.5 flex items-center justify-center shrink-0 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950 dark:focus-visible:ring-zinc-50"
+                            >
+                              <span className="w-5 h-5 rounded-md border border-zinc-300 dark:border-zinc-700 flex items-center justify-center hover:border-zinc-950 dark:hover:border-zinc-50 transition-colors">
+                                {task.done && <Check className="w-3.5 h-3.5 text-zinc-950 dark:text-zinc-50" />}
+                              </span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => setEditingTask(task)}
+                              className="min-w-0 flex-1 text-left py-1 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950 dark:focus-visible:ring-zinc-50"
+                            >
+                              <span className="block text-sm font-medium text-zinc-950 dark:text-zinc-50 truncate">
+                                {label}
+                              </span>
+                              {due && (
+                                <span
+                                  className={`block font-mono text-[11px] uppercase tracking-wider tabular-nums mt-0.5 ${
+                                    overdue
+                                      ? 'font-semibold text-zinc-800 dark:text-zinc-200'
+                                      : 'text-zinc-600 dark:text-zinc-400'
+                                  }`}
+                                >
+                                  {due}
+                                  {overdue && <span className="sr-only"> (atrasada)</span>}
+                                </span>
+                              )}
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => setEditingTask(task)}
+                              aria-label={`Editar "${label}"`}
+                              className="w-11 h-11 -m-1.5 rounded-xl flex items-center justify-center shrink-0 text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-950 dark:hover:text-zinc-50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950 dark:focus-visible:ring-zinc-50"
+                            >
+                              <Edit2 className="w-4 h-4" aria-hidden="true" />
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </section>
+              )}
             </>
           )}
         </>
+      )}
+
+      {editingTask && (
+        <TaskEditModal
+          task={editingTask}
+          onClose={() => setEditingTask(null)}
+          onSave={updateTask}
+        />
       )}
 
       {isReplanOpen && (

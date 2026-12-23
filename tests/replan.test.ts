@@ -3,6 +3,7 @@ import {
   REPLAN_EVENING_HOUR,
   applyTaskMoves,
   buildReplanPlan,
+  defaultReplanDestinations,
   formatReplanNoticeText,
   hasReplanItems
 } from '@/lib/replan';
@@ -207,6 +208,19 @@ describe('buildReplanPlan', () => {
       gracesPerMonth: 2
     });
     expect(withTwoUsed.graceCandidates).toEqual([]);
+  });
+});
+
+describe('defaultReplanDestinations', () => {
+  it('pré-seleciona Hoje para atrasadas e Amanhã para tarefas abertas de hoje à noite', () => {
+    const overdue = makeTask({ id: 't-old', dueDate: '2026-12-14' });
+    const evening = makeTask({ id: 't-today', dueDate: '2026-12-15' });
+    expect(
+      defaultReplanDestinations({ overdueTasks: [overdue], todayOpenTasks: [evening], graceCandidates: [] })
+    ).toEqual({
+      't-old': 'today',
+      't-today': 'tomorrow'
+    });
   });
 });
 

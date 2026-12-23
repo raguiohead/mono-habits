@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { HabitsProvider, useHabits } from '@/context/HabitsContext';
 import { TasksProvider } from '@/context/TasksContext';
 import { CalendarProvider } from '@/context/CalendarContext';
@@ -28,7 +28,12 @@ import { Toast } from '@/components/Toast';
 import { UpdateNotice } from '@/components/UpdateNotice';
 import { ListConflictModal } from '@/components/ListConflictModal';
 import { SkeletonLoader } from '@/components/SkeletonLoader';
-import { consumeUrlQuickCapture, listenNativeQuickCapture } from '@/lib/quickCaptureShortcut';
+import {
+  consumeUrlQuickCapture,
+  listenNativeQuickCapture,
+  shouldTriggerQuickCaptureKey
+} from '@/lib/quickCaptureShortcut';
+import { modalStack } from '@/lib/modalStack';
 import { mountAndroidBackButton } from '@/lib/androidBackButton';
 import { type Habit } from '@/types/habit';
 
@@ -54,6 +59,14 @@ const MainContent: React.FC = () => {
   // Estatística anônima (só com consentimento): qual aba foi aberta
   useEffect(() => {
     logUsage('screen_view', { tab: activeTab });
+  }, [activeTab]);
+  // Voltar ao topo apenas ao trocar de aba (reabrir a mesma não altera o scroll)
+  const prevTabRef = useRef(activeTab);
+  useEffect(() => {
+    if (prevTabRef.current !== activeTab) {
+      prevTabRef.current = activeTab;
+      window.scrollTo(0, 0);
+    }
   }, [activeTab]);
   const [editingHabit, setEditingHabit] = useState<Habit | null>(null);
   const [detailHabitId, setDetailHabitId] = useState<string | null>(null);
@@ -89,6 +102,24 @@ const MainContent: React.FC = () => {
     setDetailHabitId(null);
     setCreateSheetMode('choose');
   };
+
+  // Atalho de teclado `N` para abrir a captura rápida no desktop
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (
+        shouldTriggerQuickCaptureKey(e, {
+          modalOpen: modalStack.size() > 0 || Boolean(createSheetMode) || isHabitModalOpen || isSettingsOpen || Boolean(detailHabitId) || Boolean(habitToDelete),
+          blocked: showWelcome
+        })
+      ) {
+        e.preventDefault();
+        setDetailHabitId(null);
+        setCreateSheetMode('choose');
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [createSheetMode, isHabitModalOpen, isSettingsOpen, detailHabitId, habitToDelete, showWelcome]);
 
   const handleOpenHabitDetail = (habitId: string) => {
     setDetailHabitId(habitId);
