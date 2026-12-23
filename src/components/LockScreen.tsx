@@ -3,6 +3,7 @@ import { Delete, Fingerprint, Lock } from 'lucide-react';
 import { LogoMark } from './LogoMark';
 import { getStoredTheme } from '@/lib/storage';
 import { PIN_MAX_LENGTH } from '@/lib/lock';
+import { registerLockScreenGuard } from '@/lib/androidBackButton';
 import { type PinCheck } from '@/context/LockContext';
 
 interface LockScreenProps {
@@ -42,6 +43,9 @@ export const LockScreen: React.FC<LockScreenProps> = ({
   const [showForgot, setShowForgot] = useState(false);
   const [confirmErase, setConfirmErase] = useState(false);
   const busyRef = useRef(false);
+
+  // Impede que o botão "voltar" do Android feche a tela de bloqueio ou janelas atrás dela
+  useEffect(() => registerLockScreenGuard(), []);
 
   // O bloqueio é montado acima do provedor de dados, então aplica o tema salvo aqui
   useEffect(() => {

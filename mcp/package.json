@@ -1,0 +1,41 @@
+{
+  "name": "mono-habits-mcp",
+  "version": "1.0.0",
+  "description": "Servidor MCP local (stdio) para gerenciar hábitos e tarefas do MONO // HABITS com sua própria conta Google.",
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/raguiohead/mono-habits.git",
+    "directory": "mcp"
+  },
+  "homepage": "https://github.com/raguiohead/mono-habits/blob/main/mcp/README.md",
+  "bin": {
+    "mono-habits-mcp": "./dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=24.12.0"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "lint": "tsc --noEmit",
+    "test": "vitest run",
+    "test:emulator": "vitest run --config vitest.emulator.config.ts"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "firebase": "13.5.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "esbuild": "^0.28.2",
+    "typescript": "^5.7.3",
+    "vitest": "^4.1.12"
+  }
+}

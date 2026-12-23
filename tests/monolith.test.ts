@@ -7,6 +7,7 @@ import {
   MAX_MONOLITH_LEVEL,
   MONOLITH_THRESHOLDS,
   clarityForRate,
+  countHabitCompletions,
   countTotalCompletions,
   detectMonolithLevelUp,
   levelForTotal,
@@ -138,6 +139,75 @@ describe('contagem acumulada e nível nunca cai', () => {
     expect(withSeenFloor.level).toBe(4);
     expect(withSeenFloor.layers).toBe(4);
     expect(withSeenFloor.nextAt).toBe(80);
+  });
+});
+
+describe('contagem por hábito (countHabitCompletions)', () => {
+  it('conta apenas o hábito informado quando há logs de vários hábitos', () => {
+    const h1 = makeHabit({ id: 'h1' });
+    const h2 = makeHabit({ id: 'h2', title: 'Correr' });
+    const logs: LogsMap = {
+      [toDateKey(daysAgo(2))]: ['h1', 'h2', 'deleted-habit'],
+      [toDateKey(daysAgo(1))]: ['h1', 'deleted-habit'],
+      [toDateKey(NOW)]: ['h1', 'h1']
+    };
+
+    expect(countHabitCompletions(h1, logs, {}, NOW)).toBe(3);
+    expect(countHabitCompletions(h2, logs, {}, NOW)).toBe(1);
+    expect(countHabitCompletions(makeHabit({ id: 'h3' }), logs, {}, NOW)).toBe(0);
+    // Total do Monólito continua somando todos os ids únicos presentes em logs (incluindo excluídos)
+    expect(countTotalCompletions([h1, h2], logs, {}, NOW)).toBe(6);
+  });
+
+  it('ignora ids duplicados no mesmo dia e datas futuras', () => {
+    const h1 = makeHabit({ id: 'h1' });
+    const logs: LogsMap = {
+      [toDateKey(daysAgo(1))]: ['h1', 'h1', 'other'],
+      [toDateKey(NOW)]: ['h1', 'h1'],
+      [toDateKey(addDays(NOW, 1))]: ['h1'],
+      [toDateKey(addDays(NOW, 7))]: ['h1']
+    };
+
+    expect(countHabitCompletions(h1, logs, {}, NOW)).toBe(2);
+  });
+
+  it('conta dias limpos de hábito a evitar com e sem escorregões, ignorando logs de outros hábitos', () => {
+    // 5 dias corridos (4 dias atrás até hoje inclusive)
+    const avoidClean = makeHabit({ id: 'av-clean', kind: 'avoid', createdAt: daysAgo(4).getTime() });
+    const avoidWithSlips = makeHabit({ id: 'av-slip', kind: 'avoid', createdAt: daysAgo(4).getTime() });
+    const logs: LogsMap = {
+      [toDateKey(daysAgo(2))]: ['other-1', 'other-2', 'av-clean'],
+      [toDateKey(daysAgo(1))]: ['other-1', 'av-slip']
+    };
+    const slips: SlipsMap = {
+      [toDateKey(daysAgo(3))]: ['av-slip'],
+      [toDateKey(NOW)]: ['av-slip']
+    };
+
+    expect(countHabitCompletions(avoidClean, logs, slips, NOW)).toBe(5);
+    expect(countHabitCompletions(avoidWithSlips, logs, slips, NOW)).toBe(3);
+  });
+
+  it('conta corretamente hábitos arquivados (a construir e a evitar)', () => {
+    const archivedBuild = makeHabit({ id: 'arch-b', archived: true });
+    const archivedAvoid = makeHabit({
+      id: 'arch-av',
+      kind: 'avoid',
+      archived: true,
+      createdAt: daysAgo(3).getTime()
+    });
+    const logs: LogsMap = {
+      [toDateKey(daysAgo(2))]: ['arch-b', 'other'],
+      [toDateKey(NOW)]: ['arch-b']
+    };
+    const slips: SlipsMap = {
+      [toDateKey(daysAgo(1))]: ['arch-av']
+    };
+
+    expect(countHabitCompletions(archivedBuild, logs, slips, NOW)).toBe(2);
+    expect(countHabitCompletions(archivedAvoid, logs, slips, NOW)).toBe(3);
+    // No Monólito, hábito a evitar arquivado continua não somando dias limpos
+    expect(countTotalCompletions([archivedBuild, archivedAvoid], logs, slips, NOW)).toBe(3);
   });
 });
 

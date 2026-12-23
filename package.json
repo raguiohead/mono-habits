@@ -1,7 +1,7 @@
 {
   "name": "mono-habits",
   "private": true,
-  "version": "1.8.0",
+  "version": "1.9.0",
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0 --port 3000",
@@ -15,11 +15,13 @@
     "cap:open": "npx cap open android",
     "apk:debug": "npm run cap:sync && cd android && ./gradlew assembleDebug",
     "apk:release": "npm run cap:sync && cd android && ./gradlew assembleRelease",
-    "test:rules": "firebase emulators:exec --only firestore --project demo-mono-habits 'vitest run --dir tests/rules'"
+    "test:rules": "firebase emulators:exec --only firestore --project demo-mono-habits 'vitest run --dir tests/rules'",
+    "test:mcp": "npm --prefix mcp run build && npm --prefix mcp test && firebase emulators:exec --only auth,firestore --project demo-mono-habits 'npm --prefix mcp run test:emulator'"
   },
   "dependencies": {
     "@capacitor-firebase/authentication": "^7.5.0",
     "@capacitor/android": "^8.7.1",
+    "@capacitor/app": "^8.1.3",
     "@capacitor/core": "^8.6.3",
     "@capacitor/local-notifications": "^8.3.1",
     "@capacitor/push-notifications": "^8.1.3",

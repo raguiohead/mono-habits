@@ -20,6 +20,13 @@ export interface GlossaryItem {
 
 export const FAQ: FaqItem[] = [
   {
+    id: 'detalhes-habito',
+    category: 'habitos',
+    question: 'Como ver os detalhes ou editar um hábito?',
+    answer:
+      'Toque no cartão do hábito no Foco, na visão Dia ou na aba Hábitos para abrir o resumo com ofensiva, marcos, agenda e ações de editar, ocultar, arquivar ou excluir. Para marcar o dia rápido, toque direto no quadrado ao lado do nome.'
+  },
+  {
     id: 'ofensiva',
     category: 'habitos',
     question: 'Como funciona a ofensiva?',
@@ -151,6 +158,13 @@ export const FAQ: FaqItem[] = [
     question: 'Preciso de conta para usar?',
     answer:
       'Não. Tudo funciona no seu aparelho, sem conta. Conectar o Google é opcional e serve para fazer backup e sincronizar entre dispositivos.'
+  },
+  {
+    id: 'agente-ia-mcp',
+    category: 'conta',
+    question: 'Posso conectar um agente de IA ao app?',
+    answer:
+      'Sim. O pacote mono-habits-mcp é um servidor MCP local (stdio) que permite ao seu agente de IA (Claude Code, Claude Desktop, Cursor etc.) ler e gerenciar seus hábitos e tarefas usando a sua própria conta Google e respeitando as regras do Firestore. Títulos marcados como ocultos continuam mascarados por padrão. Veja o guia de configuração em https://github.com/raguiohead/mono-habits/blob/main/mcp/README.md.'
   },
   {
     id: 'lembrete',

@@ -23,7 +23,13 @@ O **MONO // HABITS** foi desenhado com um princípio radical: **eliminar o ruíd
 
 ---
 
-## 🆕 Novidades da versão 1.8.0
+## 🆕 Novidades da versão 1.9.0
+
+- **Detalhes do hábito:** tocar no cartão abre uma janela com ofensivas, check-ins, agenda e ações (editar, ocultar, arquivar e excluir). Para marcar o hábito, toque no botão de conclusão do cartão.
+- **Botão voltar no Android:** fecha a janela aberta em vez de sair do app.
+- **Assistentes de IA (MCP, experimental):** servidor local opcional para um assistente consultar e registrar hábitos e tarefas. Por enquanto a instalação é manual, pela pasta `mcp/`.
+
+## Versão 1.8.0
 
 - **Google Tasks automático:** as tarefas sincronizam sozinhas nos dois sentidos (criar, editar, concluir e excluir) ao abrir o app, ao voltar para a aba, a cada minuto e logo depois de cada edição. Na web, quando o acesso ao Google expira (cerca de 1 hora), aparece "Sincronização pausada · Reconectar", com reconexão em um toque.
 - **Limpar histórico do Pomo:** botão com confirmação e "Desfazer", que remove as sessões do aparelho e da nuvem.

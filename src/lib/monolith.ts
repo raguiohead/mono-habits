@@ -72,6 +72,54 @@ export function clarityForRate(rate: number): MonolithClarity {
   return 3;
 }
 
+function countAvoidCleanDays(habit: Habit, slips: SlipsMap, todayDate: Date): number {
+  const freq = habit.frequency || [];
+  if (freq.length === 0) return 0;
+
+  const minAllowedMs = new Date(2020, 0, 1).getTime();
+  const createdKey = habit.createdAt && habit.createdAt > 0 ? toDateKey(new Date(habit.createdAt)) : '';
+  let start = createdKey ? parseDateKey(createdKey) : addDays(todayDate, -365);
+  if (start.getTime() < minAllowedMs) start = new Date(2020, 0, 1);
+  if (start.getTime() > todayDate.getTime()) return 0;
+
+  let total = 0;
+  for (let cursor = start; cursor.getTime() <= todayDate.getTime(); cursor = addDays(cursor, 1)) {
+    if (!freq.includes(cursor.getDay())) continue;
+    if (!isSlipped(slips, toDateKey(cursor), habit.id)) {
+      total += 1;
+    }
+  }
+  return total;
+}
+
+/**
+ * Conta o total acumulado de conclusões de um único hábito até `today`:
+ * - hábito a construir (ativo ou arquivado): dias únicos com `habit.id` em `logs` até `today`;
+ * - hábito a evitar (ativo ou arquivado): dias agendados sem escorregão desde a criação até `today`.
+ */
+export function countHabitCompletions(
+  habit: Habit,
+  logs: LogsMap,
+  slips: SlipsMap = {},
+  today: Date = new Date()
+): number {
+  const todayKey = toDateKey(today);
+  const todayDate = parseDateKey(todayKey);
+
+  if (isAvoid(habit)) {
+    return countAvoidCleanDays(habit, slips, todayDate);
+  }
+
+  let total = 0;
+  for (const [dateKey, ids] of Object.entries(logs)) {
+    if (dateKey > todayKey || !Array.isArray(ids)) continue;
+    if (ids.includes(habit.id)) {
+      total += 1;
+    }
+  }
+  return total;
+}
+
 /**
  * Soma o total acumulado de conclusões até `today`:
  * - hábitos a construir: todos os registros únicos em `logs` até `today` (inclusive de hábitos arquivados);
@@ -98,23 +146,9 @@ export function countTotalCompletions(
     }
   }
 
-  const minAllowedMs = new Date(2020, 0, 1).getTime();
   for (const habit of habits) {
     if (!isAvoid(habit) || habit.archived) continue;
-    const freq = habit.frequency || [];
-    if (freq.length === 0) continue;
-
-    const createdKey = habit.createdAt && habit.createdAt > 0 ? toDateKey(new Date(habit.createdAt)) : '';
-    let start = createdKey ? parseDateKey(createdKey) : addDays(todayDate, -365);
-    if (start.getTime() < minAllowedMs) start = new Date(2020, 0, 1);
-    if (start.getTime() > todayDate.getTime()) continue;
-
-    for (let cursor = start; cursor.getTime() <= todayDate.getTime(); cursor = addDays(cursor, 1)) {
-      if (!freq.includes(cursor.getDay())) continue;
-      if (!isSlipped(slips, toDateKey(cursor), habit.id)) {
-        total += 1;
-      }
-    }
+    total += countAvoidCleanDays(habit, slips, todayDate);
   }
 
   return total;

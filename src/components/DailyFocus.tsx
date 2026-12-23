@@ -40,11 +40,13 @@ import { type GracesMap, type Habit, type HabitPeriod, type PomoTask } from '@/t
 interface DailyFocusProps {
   onOpenCreateModal: () => void;
   onOpenEditModal: (habit: Habit) => void;
+  onOpenHabitDetail: (habitId: string) => void;
 }
 
 export const DailyFocus: React.FC<DailyFocusProps> = ({
   onOpenCreateModal,
-  onOpenEditModal
+  onOpenEditModal,
+  onOpenHabitDetail
 }) => {
   const {
     habits,
@@ -128,6 +130,7 @@ export const DailyFocus: React.FC<DailyFocusProps> = ({
         isCompleted={completedIds.includes(habit.id)}
         onToggle={() => toggleHabitCompletion(habit.id, selectedDateKey)}
         onEdit={() => onOpenEditModal(habit)}
+        onOpenDetail={() => onOpenHabitDetail(habit.id)}
       />
     );
     return bento || gallery ? (
@@ -489,7 +492,7 @@ export const DailyFocus: React.FC<DailyFocusProps> = ({
               <DayTimeline
                 selectedDateKey={selectedDateKey}
                 now={now}
-                onOpenEditModal={onOpenEditModal}
+                onOpenHabitDetail={onOpenHabitDetail}
                 hideUntimed
               />
             </div>
@@ -550,7 +553,7 @@ export const DailyFocus: React.FC<DailyFocusProps> = ({
             <DayTimeline
               selectedDateKey={selectedDateKey}
               now={now}
-              onOpenEditModal={onOpenEditModal}
+              onOpenHabitDetail={onOpenHabitDetail}
             />
           ) : (
             <>

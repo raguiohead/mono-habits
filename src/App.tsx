@@ -21,6 +21,7 @@ import { logUsage } from '@/lib/usageClient';
 import { CompletionQueueSync } from '@/components/CompletionQueueSync';
 import { HomeWidgetSync } from '@/components/HomeWidgetSync';
 import { DeleteConfirmModal } from '@/components/DeleteConfirmModal';
+import { HabitDetailModal } from '@/components/HabitDetailModal';
 import { BottomNav } from '@/components/BottomNav';
 import { CreateChoiceModal, type CreateSheetMode } from '@/components/CreateChoiceModal';
 import { Toast } from '@/components/Toast';
@@ -28,6 +29,7 @@ import { UpdateNotice } from '@/components/UpdateNotice';
 import { ListConflictModal } from '@/components/ListConflictModal';
 import { SkeletonLoader } from '@/components/SkeletonLoader';
 import { consumeUrlQuickCapture, listenNativeQuickCapture } from '@/lib/quickCaptureShortcut';
+import { mountAndroidBackButton } from '@/lib/androidBackButton';
 import { type Habit } from '@/types/habit';
 
 // Telas e modais carregados sob demanda: a primeira abertura baixa só o Foco
@@ -54,6 +56,7 @@ const MainContent: React.FC = () => {
     logUsage('screen_view', { tab: activeTab });
   }, [activeTab]);
   const [editingHabit, setEditingHabit] = useState<Habit | null>(null);
+  const [detailHabitId, setDetailHabitId] = useState<string | null>(null);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [showWelcome, setShowWelcome] = useState(() => getAcceptedPolicyVersion() !== PRIVACY_UPDATED_AT);
   const [habitToDelete, setHabitToDelete] = useState<Habit | null>(null);
@@ -69,6 +72,7 @@ const MainContent: React.FC = () => {
   useEffect(() => {
     if (pendingShortcutCapture && !showWelcome) {
       setPendingShortcutCapture(false);
+      setDetailHabitId(null);
       setIsHabitModalOpen(false);
       setIsSettingsOpen(false);
       setCreateSheetMode('task');
@@ -76,20 +80,28 @@ const MainContent: React.FC = () => {
   }, [pendingShortcutCapture, showWelcome]);
 
   const handleOpenCreateModal = () => {
+    setDetailHabitId(null);
     setEditingHabit(null);
     setIsHabitModalOpen(true);
   };
 
   const handleOpenCreateChoice = () => {
+    setDetailHabitId(null);
     setCreateSheetMode('choose');
   };
 
+  const handleOpenHabitDetail = (habitId: string) => {
+    setDetailHabitId(habitId);
+  };
+
   const handleOpenEditModal = (habit: Habit) => {
+    setDetailHabitId(null);
     setEditingHabit(habit);
     setIsHabitModalOpen(true);
   };
 
   const handleConfirmDelete = (habit: Habit) => {
+    setDetailHabitId(null);
     setHabitToDelete(habit);
   };
 
@@ -125,6 +137,7 @@ const MainContent: React.FC = () => {
               <DailyFocus
                 onOpenCreateModal={handleOpenCreateModal}
                 onOpenEditModal={handleOpenEditModal}
+                onOpenHabitDetail={handleOpenHabitDetail}
               />
             )}
             <Suspense fallback={<SkeletonLoader />}>
@@ -134,6 +147,7 @@ const MainContent: React.FC = () => {
                 <ManageHabits
                   onOpenCreateModal={handleOpenCreateModal}
                   onOpenEditModal={handleOpenEditModal}
+                  onOpenHabitDetail={handleOpenHabitDetail}
                   onConfirmDelete={handleConfirmDelete}
                 />
               )}
@@ -196,6 +210,13 @@ const MainContent: React.FC = () => {
         />
       )}
 
+      <HabitDetailModal
+        habitId={detailHabitId}
+        onClose={() => setDetailHabitId(null)}
+        onEdit={handleOpenEditModal}
+        onConfirmDelete={handleConfirmDelete}
+      />
+
       <DeleteConfirmModal
         habit={habitToDelete}
         onClose={() => setHabitToDelete(null)}
@@ -209,6 +230,8 @@ const MainContent: React.FC = () => {
 const isPrivacyRoute = () => window.location.pathname.replace(/\/+$/, '') === '/privacidade';
 
 export default function App() {
+  useEffect(() => mountAndroidBackButton(), []);
+
   if (isPrivacyRoute()) {
     return <PrivacyPolicy />;
   }

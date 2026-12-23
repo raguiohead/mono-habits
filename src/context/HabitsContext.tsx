@@ -1,4 +1,3 @@
-import { sanitizeHabitDescription } from '@/lib/habitDescription';
 import React, { createContext, useContext, useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { type Habit, type LogsMap, type ProgressMap, type GracesMap, type SlipsMap, type TabType, type SyncStatus, type PomoSession } from '@/types/habit';
@@ -6,21 +5,18 @@ import { logUsage } from '@/lib/usageClient';
 import { useSettings } from '@/context/SettingsContext';
 import { GRACE_BLOCK_MESSAGE, addGrace, getGraceBlock, graceRemaining, isGraced, monthKeyOf, removeGrace } from '@/lib/graces';
 import { isDataReady, mergeSessions, sortSessions } from '@/lib/pomo';
-import { sanitizeHabitCover, withSanitizedCover } from '@/lib/covers';
-import { normalizeReminderTime, withSanitizedReminderTime } from '@/lib/habitReminders';
-import { normalizePeriod } from '@/lib/periods';
-import { applyWeeklyTargetChange } from '@/lib/weekly';
-import { addSlip, canSlipOn, normalizeKind, removeSlip } from '@/lib/avoid';
-import { addDismissal, getGoalLock, normalizePomoGoal, shouldAutoComplete } from '@/lib/pomoGoals';
+import { withSanitizedCover } from '@/lib/covers';
+import { withSanitizedReminderTime } from '@/lib/habitReminders';
+import { addSlip, canSlipOn, removeSlip } from '@/lib/avoid';
+import { addDismissal, getGoalLock, shouldAutoComplete } from '@/lib/pomoGoals';
 import {
   evaluateAmountCompletion,
   getProgress,
-  normalizeAmountGoal,
   setProgress as setProgressValue,
   withNormalizedAmountGoal
 } from '@/lib/amountGoals';
+import { buildHabitRecord } from '@/lib/habitRecord';
 import { toDateKey, addDays } from '@/lib/dateUtils';
-import { newHabitId } from '@/lib/ids';
 import {
   DEFAULT_HABITS,
   loadLocalHabits,
@@ -740,49 +736,10 @@ export const HabitsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   // Salvar Hábito (Criação ou Edição)
   const saveHabit = async (habitData: Omit<Habit, 'id' | 'createdAt'> & { id?: string; createdAt?: number }) => {
-    const id = habitData.id || newHabitId();
     let quotaFailed = false;
-    const kind = normalizeKind(habitData.kind);
-    // Hábito a evitar não tem meta do Pomo, meta de quantidade nem meta semanal; pomoGoal e amountGoal são exclusivos
-    const pomoGoal = kind !== 'avoid' ? normalizePomoGoal(habitData.pomoGoal) : undefined;
-    const amountGoal = kind !== 'avoid' && !pomoGoal ? normalizeAmountGoal(habitData.amountGoal) : undefined;
-    const newHabit: Habit = {
-      id,
-      title: habitData.title.trim(),
-      category: habitData.category?.trim() || 'Geral',
-      icon: habitData.icon || 'target',
-      hideTitle: Boolean(habitData.hideTitle),
-      // Só grava quando há texto (sem undefined/vazio). O setDoc abaixo substitui o documento,
-      // então apagar a descrição a remove de fato do Firestore.
-      ...(sanitizeHabitDescription(habitData.description)
-        ? { description: sanitizeHabitDescription(habitData.description) }
-        : {}),
-      // Capa: só grava quando válida (sem undefined). Como o setDoc substitui o documento,
-      // remover a capa a apaga de fato do Firestore.
-      ...(sanitizeHabitCover(habitData.cover) ? { cover: sanitizeHabitCover(habitData.cover) } : {}),
-      period: normalizePeriod(habitData.period), // o Firestore não aceita undefined
-      // Lembrete por hábito: só grava quando válido e não for hábito a evitar (sem undefined para o Firestore)
-      ...(normalizeKind(habitData.kind) !== 'avoid' && normalizeReminderTime(habitData.reminderTime)
-        ? { reminderTime: normalizeReminderTime(habitData.reminderTime) }
-        : {}),
-      // Só grava quando em destaque (sem undefined para o Firestore)
-      ...(habitData.featured ? { featured: true } : {}),
-      // Só grava 'avoid' (padrão 'build' fica ausente, como nos dados antigos)
-      ...(kind === 'avoid' ? { kind: 'avoid' as const } : {}),
-      frequency: [...habitData.frequency].sort(),
-      archived: Boolean(habitData.archived),
-      createdAt: habitData.createdAt || Date.now(),
-      // Só inclui quando há meta válida: o Firestore não aceita undefined
-      ...(pomoGoal ? { pomoGoal } : {}),
-      ...(amountGoal ? { amountGoal } : {}),
-      // Meta semanal: só inclui quando houver (sem undefined). Mudar a meta vale a partir da próxima semana;
-      // sem meta (dias fixos) os campos somem e `frequency` volta a valer.
-      ...applyWeeklyTargetChange(
-        habitsRef.current.find((h) => h.id === id),
-        kind === 'avoid' ? undefined : habitData.weeklyTarget,
-        new Date()
-      )
-    };
+    const existingHabit = habitData.id ? habitsRef.current.find((h) => h.id === habitData.id) : undefined;
+    const newHabit = buildHabitRecord(habitData, existingHabit, new Date());
+    const id = newHabit.id;
 
     // Cota do localStorage: se não couber com a capa, salva o hábito sem ela (nada mais é perdido)
     if (newHabit.cover) {
