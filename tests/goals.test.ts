@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { type Goal } from '@/types/goal';
 import { type Habit, type LogsMap, type ProgressMap, type SlipsMap } from '@/types/habit';
+import { clearLocalUserData } from '@/lib/storage';
 import {
   computeGoalProgress,
   detachHabitFromGoals,
@@ -417,5 +418,154 @@ describe('reconcileGoalsSnapshot (decisão pura de sync)', () => {
     expect(res.reached).toBe(false);
     expect(res.group).toBe('active');
     expect(res.percent).toBe(50);
+  });
+
+  it('clearLocalUserData remove mono_habits_goals_v1 e mono_habits_goals_pending_v1', () => {
+    const store = new Map<string, string>([
+      ['mono_habits_goals_v1', '[{"id":"g-1"}]'],
+      ['mono_habits_goals_pending_v1', '{"upserts":{"g-1":1},"deletes":{}}'],
+      ['mono_goals_migrated_u1', '1']
+    ]);
+    const mockStorage = {
+      get length() {
+        return store.size;
+      },
+      key: (i: number) => Array.from(store.keys())[i] ?? null,
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        store.set(k, v);
+      },
+      removeItem: (k: string) => {
+        store.delete(k);
+      },
+      clear: () => store.clear()
+    };
+    vi.stubGlobal('localStorage', mockStorage);
+    try {
+      clearLocalUserData();
+      expect(store.has('mono_habits_goals_v1')).toBe(false);
+      expect(store.has('mono_habits_goals_pending_v1')).toBe(false);
+      expect(store.has('mono_goals_migrated_u1')).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('eco local (hasPendingWrites) nunca confirma upsert/delete nem marca migração', () => {
+    const g = makeGoal({ id: 'g-echo', updatedAt: 500 });
+    const upsertEcho = reconcileGoalsSnapshot({
+      uid: 'u1',
+      lastSyncedUid: 'u1',
+      hasMigrated: true,
+      fromCache: false,
+      hasPendingWrites: true,
+      remotePendingWriteIds: new Set(['g-echo']),
+      localGoals: [g],
+      remoteGoals: [g],
+      pending: { upserts: { 'g-echo': 500 }, deletes: {} },
+      isInitialSnapshot: false
+    });
+    expect(upsertEcho.nextPending.upserts['g-echo']).toBe(500);
+    expect(upsertEcho.markMigrated).toBe(false);
+
+    const deleteEcho = reconcileGoalsSnapshot({
+      uid: 'u1',
+      lastSyncedUid: 'u1',
+      hasMigrated: true,
+      fromCache: false,
+      hasPendingWrites: true,
+      localGoals: [],
+      remoteGoals: [],
+      pending: { upserts: {}, deletes: { 'g-echo': 600 } },
+      isInitialSnapshot: false
+    });
+    expect(deleteEcho.nextPending.deletes['g-echo']).toBe(600);
+  });
+
+  it('sequência completa: gravar -> eco local -> recusa -> snapshot sem a gravação mantém local e pendente sem laço', () => {
+    const localGoal = makeGoal({ id: 'g-rej', title: 'Local v1', updatedAt: 500 });
+    // 1. Eco local (hasPendingWrites: true) após setDoc: pendência NÃO é apagada
+    const afterEcho = reconcileGoalsSnapshot({
+      uid: 'u1',
+      lastSyncedUid: 'u1',
+      hasMigrated: true,
+      fromCache: false,
+      hasPendingWrites: true,
+      remotePendingWriteIds: new Set(['g-rej']),
+      attemptedUpserts: { 'g-rej': 500 },
+      localGoals: [localGoal],
+      remoteGoals: [localGoal],
+      pending: { upserts: { 'g-rej': 500 }, deletes: {} },
+      isInitialSnapshot: false
+    });
+    expect(afterEcho.nextPending.upserts['g-rej']).toBe(500);
+    expect(afterEcho.toUpload).toEqual([]); // já tentado nesta sessão
+
+    // 2. Servidor recusa e vem snapshot confirmado SEM a gravação
+    const afterReject = reconcileGoalsSnapshot({
+      uid: 'u1',
+      lastSyncedUid: 'u1',
+      hasMigrated: true,
+      fromCache: false,
+      hasPendingWrites: false,
+      attemptedUpserts: { 'g-rej': 500 },
+      localGoals: afterEcho.nextLocal,
+      remoteGoals: [],
+      pending: afterEcho.nextPending,
+      isInitialSnapshot: false
+    });
+    expect(afterReject.nextLocal.map((g) => g.id)).toEqual(['g-rej']); // segue local!
+    expect(afterReject.nextPending.upserts['g-rej']).toBe(500); // segue pendente!
+    expect(afterReject.toUpload).toEqual([]); // NÃO entra em laço de reenvio na mesma sessão!
+
+    // 3. Nova edição (updatedAt mais novo) libera nova tentativa
+    const edited = { ...localGoal, title: 'Local v2', updatedAt: 900 };
+    const afterNewEdit = reconcileGoalsSnapshot({
+      uid: 'u1',
+      lastSyncedUid: 'u1',
+      hasMigrated: true,
+      fromCache: false,
+      attemptedUpserts: { 'g-rej': 500 },
+      localGoals: [edited],
+      remoteGoals: [],
+      pending: { upserts: { 'g-rej': 900 }, deletes: {} },
+      isInitialSnapshot: false
+    });
+    expect(afterNewEdit.toUpload.map((g) => g.updatedAt)).toEqual([900]);
+  });
+
+  it('exclusão pendente não entra em laço quando já tentada na sessão', () => {
+    const remote = makeGoal({ id: 'g-del-loop', updatedAt: 100 });
+    const res = reconcileGoalsSnapshot({
+      uid: 'u1',
+      lastSyncedUid: 'u1',
+      hasMigrated: true,
+      fromCache: false,
+      attemptedDeletes: { 'g-del-loop': 300 },
+      localGoals: [],
+      remoteGoals: [remote],
+      pending: { upserts: {}, deletes: { 'g-del-loop': 300 } },
+      isInitialSnapshot: false
+    });
+    expect(res.toDelete).toEqual([]); // não reenvia delete já tentado nesta sessão
+    expect(res.nextPending.deletes['g-del-loop']).toBe(300);
+  });
+
+  it('primeira entrada com cache não vazio: sempre registra pendência para toUpload', () => {
+    const localOnly = makeGoal({ id: 'g-local', updatedAt: 200 });
+    const remoteCached = makeGoal({ id: 'g-cached', updatedAt: 100 });
+    const res = reconcileGoalsSnapshot({
+      uid: 'u1',
+      lastSyncedUid: null,
+      hasMigrated: false,
+      fromCache: true,
+      localGoals: [localOnly],
+      remoteGoals: [remoteCached],
+      pending: { upserts: {}, deletes: {} },
+      isInitialSnapshot: true
+    });
+    expect(res.toUpload.map((g) => g.id)).toEqual(['g-local']);
+    expect(res.nextPending.upserts['g-local']).toBe(200);
+    expect(res.markMigrated).toBe(false);
   });
 });
