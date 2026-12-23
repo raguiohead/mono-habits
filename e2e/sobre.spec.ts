@@ -8,7 +8,7 @@ test.describe('Páginas públicas estáticas (/sobre e /privacidade)', () => {
     const response = await page.goto('/sobre');
     expect(response?.status()).toBe(200);
 
-    await expect(page.getByRole('heading', { name: 'MONO // HABITS' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'MONO // HABITS' })).toBeVisible();
     await expect(page.getByText('Google Tarefas')).toBeVisible();
     await expect(page.getByText('Google Agenda')).toBeVisible();
     await expect(page.getByText('English Summary')).toBeVisible();
@@ -19,7 +19,7 @@ test.describe('Páginas públicas estáticas (/sobre e /privacidade)', () => {
     await expect(page.getByRole('link', { name: 'Abrir o app' })).toHaveAttribute('href', '/');
 
     await privacyLink.click();
-    await expect(page.getByRole('heading', { name: 'Política de Privacidade' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Política de Privacidade' })).toBeVisible();
     await expect(page.getByText('Google API Services User Data Policy').first()).toBeVisible();
     await expect(page.locator('a[href="https://myaccount.google.com/permissions"]')).toBeVisible();
 
@@ -37,7 +37,7 @@ test.describe('Páginas públicas estáticas (/sobre e /privacidade)', () => {
     });
 
     await page.goto('/sobre');
-    await expect(page.getByRole('heading', { name: 'MONO // HABITS' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'MONO // HABITS' })).toBeVisible();
     await expect(page.getByText('English Summary')).toBeVisible();
     await expect(page.locator('#root')).toHaveCount(0);
   });

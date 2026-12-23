@@ -246,7 +246,7 @@ html, body {
   overflow-wrap: anywhere;
 }
 
-.static-note {
+.static-section .static-note {
   margin-top: 1rem;
   padding: 0.875rem 1rem;
   border-radius: 0.875rem;
