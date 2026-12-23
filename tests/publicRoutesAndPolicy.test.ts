@@ -2,14 +2,22 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import {
+  ABOUT_PATH,
+  ABOUT_PUBLIC_URL,
   PUBLIC_STATIC_ROUTES,
   STATIC_ROUTE_DENYLIST,
   isPublicStaticPath,
-  normalizePathname
+  normalizePathname,
+  resolveAboutLinkTarget
 } from '@/lib/publicRoutes';
-import { PRIVACY_POLICY_VERSION, PRIVACY_UPDATED_AT } from '@/lib/privacy';
+import {
+  GOOGLE_LIMITED_USE_URL,
+  GOOGLE_PERMISSIONS_URL,
+  PRIVACY_POLICY_VERSION,
+  PRIVACY_UPDATED_AT
+} from '@/lib/privacy';
 import { getAcceptedPolicyVersion, setAcceptedPolicyVersion } from '@/lib/storage';
-import { SobrePage, GOOGLE_LIMITED_USE_URL, GOOGLE_PERMISSIONS_URL, REPO_URL } from '@/components/SobrePage';
+import { SobrePage, REPO_URL } from '@/components/SobrePage';
 import { PrivacyPolicyStatic } from '@/components/PrivacyPolicy';
 
 describe('publicRoutes', () => {
@@ -24,6 +32,19 @@ describe('publicRoutes', () => {
     expect(isPublicStaticPath('/privacidade/')).toBe(true);
     expect(isPublicStaticPath('/')).toBe(false);
     expect(isPublicStaticPath('/sobre-nos')).toBe(false);
+  });
+
+  it('resolveAboutLinkTarget abre em nova aba na web e URL pública externa no Android', () => {
+    expect(resolveAboutLinkTarget(false)).toEqual({
+      href: ABOUT_PATH,
+      target: '_blank',
+      rel: 'noopener noreferrer',
+      external: false
+    });
+    expect(resolveAboutLinkTarget(true)).toEqual({
+      href: ABOUT_PUBLIC_URL,
+      external: true
+    });
   });
 
   it('denylist do Service Worker exclui /sobre, /privacidade e /__/ sem bloquear o app', () => {
@@ -81,6 +102,8 @@ describe('conteúdo estático de /sobre e /privacidade', () => {
   it('SobrePage contém nome exato, links obrigatórios, resumo em inglês e declaração de uso limitado', () => {
     const html = renderToStaticMarkup(React.createElement(SobrePage));
     expect(html).toContain('MONO // HABITS');
+    expect(html).toContain('src="/icon.svg"');
+    expect(html).not.toContain('<svg');
     expect(html).toContain('href="/privacidade"');
     expect(html).toContain('href="/"');
     expect(html).toContain(REPO_URL);
@@ -89,6 +112,9 @@ describe('conteúdo estático de /sobre e /privacidade', () => {
     expect(html).toContain('calendar.calendarlist.readonly');
     expect(html).toContain('calendar.events.readonly');
     expect(html).toContain('https://www.googleapis.com/auth/tasks');
+    expect(html).toContain('excluir');
+    expect(html).toContain('complete, and delete');
+    expect(html).toContain('reads list names');
     expect(html).toContain('English Summary');
     expect(html).toContain('Google API Services User Data Policy');
     expect(html).not.toContain('<script');
@@ -99,6 +125,15 @@ describe('conteúdo estático de /sobre e /privacidade', () => {
     expect(html).toContain(PRIVACY_POLICY_VERSION);
     expect(html).toContain('calendar.calendarlist.readonly');
     expect(html).toContain('calendar.events.readonly');
+    expect(html).toContain('notas, prazo, horário');
+    expect(html).toContain('nomes das suas listas');
+    expect(html).toContain('excluímos');
+    expect(html).toContain('prefs/googleTasks');
+    expect(html).toContain('prefs/calendar');
+    expect(html).toContain('Google Firebase, atuando como operador');
+    expect(html).toContain('Eventos do Google Agenda não passam pelo MCP');
+    expect(html).toContain('não vendemos dados');
+    expect(html).not.toContain('com ninguém.');
     expect(html).toContain(GOOGLE_PERMISSIONS_URL);
     expect(html).toContain(GOOGLE_LIMITED_USE_URL);
     expect(html).toContain('Google API Services User Data Policy');
