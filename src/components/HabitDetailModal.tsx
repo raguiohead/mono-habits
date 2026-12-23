@@ -63,6 +63,7 @@ const HabitDetailBody: React.FC<{
     selectedDateKey,
     isToday,
     hidden,
+    discreet,
     eyeLabel,
     label,
     avoid,
@@ -160,53 +161,67 @@ const HabitDetailBody: React.FC<{
     });
   }
 
+  // Texto visível do botão de olho sempre coerente com a ação real (habit.hideTitle) e com hideTitleButtonLabel
+  const eyeActionText = discreet
+    ? habit.hideTitle
+      ? 'Liberar'
+      : 'Manter oculto'
+    : habit.hideTitle
+    ? 'Mostrar'
+    : 'Ocultar';
+
   return (
     <ModalShell
       labelledBy="habit-detail-title"
       onClose={onClose}
       placement="center"
+      scrollLayout="content"
       widthClass="sm:max-w-lg"
     >
-      <div className="space-y-5">
-        {/* Cabeçalho com selos e botão fechar (44px) */}
-        <div className="flex items-center justify-between gap-2 -mt-1 -mr-2">
-          <div className="flex items-center gap-1.5 flex-wrap min-w-0">
-            <span className="px-2 py-0.5 rounded-md border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-[10px] font-mono uppercase tracking-wider text-zinc-600 dark:text-zinc-400">
-              {habit.category}
+      {/* Cabeçalho fixo: selos e botão fechar (44px) sempre visíveis */}
+      <div className="shrink-0 flex items-center justify-between gap-2 px-5 pt-3.5 pb-2.5 border-b border-zinc-100 dark:border-zinc-800/80">
+        <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+          <span className="px-2 py-0.5 rounded-md border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-[10px] font-mono uppercase tracking-wider text-zinc-600 dark:text-zinc-400">
+            {habit.category}
+          </span>
+          {avoid && (
+            <span className="px-2 py-0.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-zinc-100 dark:bg-zinc-800 text-[10px] font-mono uppercase tracking-wider text-zinc-800 dark:text-zinc-200">
+              Evitar
             </span>
-            {avoid && (
-              <span className="px-2 py-0.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-zinc-100 dark:bg-zinc-800 text-[10px] font-mono uppercase tracking-wider text-zinc-800 dark:text-zinc-200">
-                Evitar
-              </span>
-            )}
-            {habit.featured && !habit.archived && (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-zinc-900 dark:border-zinc-200 text-[10px] font-mono uppercase tracking-wider text-zinc-950 dark:text-zinc-50">
-                <Pin className="w-3 h-3" aria-hidden="true" />
-                Fixado
-              </span>
-            )}
-            {habit.archived && (
-              <span className="px-2 py-0.5 rounded-md border border-dashed border-zinc-400 dark:border-zinc-600 text-[10px] font-mono uppercase tracking-wider text-zinc-600 dark:text-zinc-400">
-                Arquivado
-              </span>
-            )}
-          </div>
-
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Fechar detalhes"
-            title="Fechar"
-            className="w-11 h-11 rounded-xl flex items-center justify-center shrink-0 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-950 dark:hover:text-zinc-50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950 dark:focus-visible:ring-zinc-50"
-          >
-            <X className="w-5 h-5" aria-hidden="true" />
-          </button>
+          )}
+          {habit.featured && !habit.archived && (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-zinc-900 dark:border-zinc-200 text-[10px] font-mono uppercase tracking-wider text-zinc-950 dark:text-zinc-50">
+              <Pin className="w-3 h-3" aria-hidden="true" />
+              Fixado
+            </span>
+          )}
+          {habit.archived && (
+            <span className="px-2 py-0.5 rounded-md border border-dashed border-zinc-400 dark:border-zinc-600 text-[10px] font-mono uppercase tracking-wider text-zinc-600 dark:text-zinc-400">
+              Arquivado
+            </span>
+          )}
         </div>
 
-        {/* Capa opcional */}
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Fechar detalhes"
+          title="Fechar"
+          className="w-11 h-11 -mr-2 rounded-xl flex items-center justify-center shrink-0 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-950 dark:hover:text-zinc-50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950 dark:focus-visible:ring-zinc-50"
+        >
+          <X className="w-5 h-5" aria-hidden="true" />
+        </button>
+      </div>
+
+      {/* Área central rolável */}
+      <div
+        data-testid="habit-detail-body"
+        className="flex-1 min-h-0 overflow-y-auto px-5 py-4 space-y-4"
+      >
+        {/* Capa opcional com altura reduzida */}
         {habit.cover && (
           <div className="rounded-2xl overflow-hidden border border-zinc-200 dark:border-zinc-800">
-            <HabitCover cover={habit.cover} aspectRatio={21 / 9} scale={0.9} className="w-full" />
+            <HabitCover cover={habit.cover} aspectRatio={3.5} scale={0.75} className="w-full max-h-24" />
           </div>
         )}
 
@@ -547,13 +562,18 @@ const HabitDetailBody: React.FC<{
             ))}
           </ul>
         </section>
+      </div>
 
-        {/* Ações secundárias */}
-        <div className="grid grid-cols-3 gap-2 pt-1">
+      {/* Rodapé fixo: Editar, Ocultar/Mostrar, Arquivar/Restaurar e Excluir sempre visíveis */}
+      <div
+        data-testid="habit-detail-footer"
+        className="shrink-0 border-t border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121215] px-4 py-2.5 space-y-2"
+      >
+        <div className="grid grid-cols-3 gap-1.5">
           <button
             type="button"
             onClick={() => onEdit(habit)}
-            className="min-h-[44px] px-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-xs font-medium text-zinc-900 dark:text-zinc-100 flex items-center justify-center gap-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950 dark:focus-visible:ring-zinc-50"
+            className="min-h-[44px] px-2 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-xs font-medium text-zinc-900 dark:text-zinc-100 flex items-center justify-center gap-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950 dark:focus-visible:ring-zinc-50"
           >
             <Edit3 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
             <span>Editar</span>
@@ -563,20 +583,21 @@ const HabitDetailBody: React.FC<{
             type="button"
             onClick={() => toggleHideTitle(habit)}
             aria-label={eyeLabel}
-            className="min-h-[44px] px-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-xs font-medium text-zinc-900 dark:text-zinc-100 flex items-center justify-center gap-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950 dark:focus-visible:ring-zinc-50"
+            title={eyeLabel}
+            className="min-h-[44px] px-2 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-[11px] font-medium text-zinc-900 dark:text-zinc-100 flex items-center justify-center gap-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950 dark:focus-visible:ring-zinc-50"
           >
-            {hidden ? (
+            {habit.hideTitle ? (
               <EyeOff className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
             ) : (
               <Eye className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
             )}
-            <span className="truncate">{hidden ? 'Mostrar' : 'Ocultar'}</span>
+            <span className="truncate">{eyeActionText}</span>
           </button>
 
           <button
             type="button"
             onClick={() => toggleArchiveHabit(habit)}
-            className="min-h-[44px] px-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-xs font-medium text-zinc-900 dark:text-zinc-100 flex items-center justify-center gap-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950 dark:focus-visible:ring-zinc-50"
+            className="min-h-[44px] px-2 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-xs font-medium text-zinc-900 dark:text-zinc-100 flex items-center justify-center gap-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950 dark:focus-visible:ring-zinc-50"
           >
             {habit.archived ? (
               <RotateCcw className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
@@ -588,7 +609,7 @@ const HabitDetailBody: React.FC<{
         </div>
 
         {/* Excluir separado das demais ações */}
-        <div className="pt-3 border-t border-zinc-200 dark:border-zinc-800 flex justify-end">
+        <div className="pt-2 border-t border-zinc-100 dark:border-zinc-800/80 flex justify-end">
           <button
             type="button"
             onClick={() => onConfirmDelete(habit)}

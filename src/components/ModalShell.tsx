@@ -8,6 +8,8 @@ interface ModalShellProps {
   widthClass?: string;
   /** Posicionamento no celular: 'sheet' (padrão, bottom sheet < 640px) ou 'center' (sempre centralizado) */
   placement?: 'sheet' | 'center';
+  /** 'panel' (padrão): todo o painel rola; 'content': o painel usa flex-col sem padding para cabeçalho/rodapé fixos */
+  scrollLayout?: 'panel' | 'content';
 }
 
 /**
@@ -20,7 +22,8 @@ export const ModalShell: React.FC<ModalShellProps> = ({
   onClose,
   children,
   widthClass = 'sm:max-w-md',
-  placement = 'sheet'
+  placement = 'sheet',
+  scrollLayout = 'panel'
 }) => {
   const panelRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
@@ -65,6 +68,7 @@ export const ModalShell: React.FC<ModalShellProps> = ({
   }, []);
 
   const centered = placement === 'center';
+  const contentScroll = scrollLayout === 'content';
 
   return (
     <div
@@ -83,9 +87,9 @@ export const ModalShell: React.FC<ModalShellProps> = ({
         onClick={(e) => e.stopPropagation()}
         className={`w-full ${widthClass} ${
           centered
-            ? 'rounded-3xl p-6 max-h-[calc(100dvh-2rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))]'
-            : 'rounded-t-3xl sm:rounded-3xl p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] max-h-[92vh]'
-        } border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121215] text-zinc-950 dark:text-zinc-50 shadow-2xl overflow-y-auto`}
+            ? `rounded-3xl ${contentScroll ? 'flex flex-col overflow-hidden' : 'p-6 overflow-y-auto'} max-h-[calc(100dvh-2rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))]`
+            : `rounded-t-3xl sm:rounded-3xl ${contentScroll ? 'flex flex-col overflow-hidden' : 'p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] overflow-y-auto'} max-h-[92vh]`
+        } border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121215] text-zinc-950 dark:text-zinc-50 shadow-2xl`}
       >
         {children}
       </div>

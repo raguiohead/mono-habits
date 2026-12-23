@@ -516,6 +516,7 @@ const HabitItemBase: React.FC<HabitItemProps> = ({
     const cover = coverOrFallback(habit);
     return (
       <div
+        data-testid="habit-card"
         onClick={onOpenDetail}
         className={`group relative flex flex-col h-full overflow-hidden rounded-2xl border transition-all select-none cursor-pointer ${graced || slippedHere ? '!border-dashed' : ''} ${
           featured && !isCompleted ? '!border-zinc-900 dark:!border-zinc-300' : ''
@@ -557,6 +558,7 @@ const HabitItemBase: React.FC<HabitItemProps> = ({
 
   return (
     <div
+      data-testid="habit-card"
       onClick={onOpenDetail}
       className={`group relative flex flex-col gap-2 rounded-2xl border transition-all select-none min-h-[58px] cursor-pointer ${bento ? (bentoFeatured ? 'p-4 h-full' : 'p-3 h-full') : 'p-3.5 sm:p-4'} ${
         graced || slippedHere ? '!border-dashed' : ''
