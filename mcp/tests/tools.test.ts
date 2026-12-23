@@ -45,19 +45,23 @@ describe('MCP tools (unitários via InMemoryTransport)', () => {
     await closeAll();
   });
 
-  it('lista todas as 20 ferramentas esperadas com annotations corretas', async () => {
+  it('lista todas as 27 ferramentas esperadas com annotations corretas', async () => {
     const { tools } = await client.listTools();
     const names = tools.map((t) => t.name).sort();
     expect(names).toEqual([
       'add_habit_progress',
+      'archive_goal',
       'check_in_habit',
       'complete_task',
+      'create_goal',
       'create_habit',
       'create_task',
       'delete_task',
+      'get_goal',
       'get_habit',
       'get_stats',
       'get_today',
+      'list_goals',
       'list_habit_icons',
       'list_habits',
       'list_pomo_sessions',
@@ -65,16 +69,24 @@ describe('MCP tools (unitários via InMemoryTransport)', () => {
       'log_slip',
       'reopen_task',
       'replan_tasks',
+      'restore_goal',
+      'set_goal_progress',
       'set_habit_progress',
       'uncheck_habit',
       'undo_slip',
+      'update_goal',
       'update_task'
     ]);
 
     const getToday = tools.find((t) => t.name === 'get_today');
     expect(getToday?.annotations?.readOnlyHint).toBe(true);
+    const listGoals = tools.find((t) => t.name === 'list_goals');
+    expect(listGoals?.annotations?.readOnlyHint).toBe(true);
     const deleteTask = tools.find((t) => t.name === 'delete_task');
     expect(deleteTask?.annotations?.destructiveHint).toBe(true);
+    const archiveGoal = tools.find((t) => t.name === 'archive_goal');
+    expect(archiveGoal?.annotations?.destructiveHint).toBe(false);
+    expect(archiveGoal?.annotations?.idempotentHint).toBe(true);
     const checkIn = tools.find((t) => t.name === 'check_in_habit');
     expect(checkIn?.annotations?.idempotentHint).toBe(true);
   });
@@ -313,5 +325,259 @@ describe('MCP tools (unitários via InMemoryTransport)', () => {
     expect((pomo.summary as { focusSessions: number }).focusSessions).toBe(1);
     expect((pomo.summary as { focusSeconds: number }).focusSeconds).toBe(2100);
     expect((pomo.summary as { interrupted: number }).interrupted).toBe(1);
+  });
+
+  it('cria, lista, atualiza, define progresso, arquiva e restaura metas manuais e de intenção', async () => {
+    const createdManual = parseTextJson(
+      await client.callTool({
+        name: 'create_goal',
+        arguments: {
+          title: 'Ler livros no ano',
+          note: 'Ficção e técnicos',
+          kind: 'manual',
+          target: 10,
+          current: 4,
+          unit: 'livros',
+          startDate: '2026-01-01',
+          endDate: '2026-12-31',
+          today: '2026-12-20'
+        }
+      })
+    );
+    expect(createdManual.created).toBe(true);
+    const manualGoal = createdManual.goal as {
+      id: string;
+      createdAt: number;
+      updatedAt: number;
+      progress: { current: number; target: number; percent: number; group: string; pace: string; remainingDays: number };
+    };
+    expect(manualGoal.progress.current).toBe(4);
+    expect(manualGoal.progress.target).toBe(10);
+    expect(manualGoal.progress.percent).toBe(40);
+    expect(manualGoal.progress.group).toBe('active');
+    expect(manualGoal.progress.pace).toBe('behind');
+    expect(manualGoal.progress.remainingDays).toBe(12);
+
+    // Alcança a meta -> preenche doneAt
+    const reached = parseTextJson(
+      await client.callTool({
+        name: 'set_goal_progress',
+        arguments: { goalId: manualGoal.id, current: 10, today: '2026-12-20' }
+      })
+    );
+    const reachedGoal = reached.goal as {
+      doneAt?: number;
+      createdAt: number;
+      updatedAt: number;
+      progress: { reached: boolean; group: string; percent: number };
+    };
+    expect(reachedGoal.doneAt).toBeTypeOf('number');
+    expect(reachedGoal.createdAt).toBe(manualGoal.createdAt);
+    expect(reachedGoal.updatedAt).toBeGreaterThan(manualGoal.updatedAt);
+    expect(reachedGoal.progress.reached).toBe(true);
+    expect(reachedGoal.progress.group).toBe('done');
+
+    // Aumentar alvo reabre a meta (remove doneAt)
+    const raised = parseTextJson(
+      await client.callTool({
+        name: 'update_goal',
+        arguments: { goalId: manualGoal.id, target: 12, note: null, today: '2026-12-20' }
+      })
+    );
+    const raisedGoal = raised.goal as {
+      doneAt?: number;
+      note?: string;
+      createdAt: number;
+      updatedAt: number;
+      progress: { reached: boolean; group: string };
+    };
+    expect(raisedGoal.doneAt).toBeUndefined();
+    expect(raisedGoal.note).toBeUndefined();
+    expect(raisedGoal.createdAt).toBe(manualGoal.createdAt);
+    expect(raisedGoal.updatedAt).toBeGreaterThan(reachedGoal.updatedAt);
+    expect(raisedGoal.progress.group).toBe('active');
+
+    // Intenção: marcar e reabrir com done, rejeita current
+    const createdIntention = parseTextJson(
+      await client.callTool({
+        name: 'create_goal',
+        arguments: {
+          title: 'Trocar de emprego',
+          kind: 'intention',
+          startDate: '2026-01-01',
+          endDate: '2026-12-31',
+          today: '2026-12-20'
+        }
+      })
+    );
+    const intentionId = (createdIntention.goal as { id: string }).id;
+
+    const badCurrent = await client.callTool({
+      name: 'set_goal_progress',
+      arguments: { goalId: intentionId, current: 1 }
+    });
+    expect(badCurrent.isError).toBe(true);
+
+    const marked = parseTextJson(
+      await client.callTool({
+        name: 'set_goal_progress',
+        arguments: { goalId: intentionId, done: true, today: '2026-12-20' }
+      })
+    );
+    expect((marked.goal as { doneAt?: number; progress: { group: string } }).doneAt).toBeTypeOf('number');
+    expect((marked.goal as { progress: { group: string } }).progress.group).toBe('done');
+
+    const reopened = parseTextJson(
+      await client.callTool({
+        name: 'set_goal_progress',
+        arguments: { goalId: intentionId, done: false, today: '2026-12-20' }
+      })
+    );
+    expect((reopened.goal as { doneAt?: number; progress: { group: string } }).doneAt).toBeUndefined();
+    expect((reopened.goal as { progress: { group: string } }).progress.group).toBe('active');
+
+    // Arquivar e restaurar
+    const archived = parseTextJson(
+      await client.callTool({ name: 'archive_goal', arguments: { goalId: intentionId, today: '2026-12-20' } })
+    );
+    expect(archived.archived).toBe(true);
+
+    const activeList = parseTextJson(
+      await client.callTool({ name: 'list_goals', arguments: { today: '2026-12-20' } })
+    );
+    expect(activeList.count).toBe(1);
+
+    const withArchived = parseTextJson(
+      await client.callTool({ name: 'list_goals', arguments: { includeArchived: true, today: '2026-12-20' } })
+    );
+    expect(withArchived.count).toBe(2);
+
+    const restored = parseTextJson(
+      await client.callTool({ name: 'restore_goal', arguments: { goalId: intentionId, today: '2026-12-20' } })
+    );
+    expect(restored.archived).toBe(false);
+    const storedRestored = await store.getGoal(intentionId);
+    expect(storedRestored?.archived).toBeUndefined();
+  });
+
+  it('valida hábito ligado, calcula metas automáticas e respeita hideTitle no modo discreto', async () => {
+    const simpleHabit = parseTextJson(
+      await client.callTool({
+        name: 'create_habit',
+        arguments: { title: 'Correr', icon: 'activity', today: '2026-12-18' }
+      })
+    );
+    const simpleHabitId = (simpleHabit.habit as { id: string }).id;
+
+    // Erro: habit-amount exige hábito com amountGoal
+    const badHabitAmount = await client.callTool({
+      name: 'create_goal',
+      arguments: {
+        title: '100 min correndo',
+        kind: 'habit-amount',
+        habitId: simpleHabitId,
+        target: 100,
+        startDate: '2026-12-01',
+        endDate: '2026-12-31'
+      }
+    });
+    expect(badHabitAmount.isError).toBe(true);
+
+    // Erro: hábito inexistente
+    const missingHabit = await client.callTool({
+      name: 'create_goal',
+      arguments: {
+        title: 'Fantasma',
+        kind: 'habit-days',
+        habitId: 'nao-existe',
+        target: 5,
+        startDate: '2026-12-01',
+        endDate: '2026-12-31'
+      }
+    });
+    expect(missingHabit.isError).toBe(true);
+
+    // Hábito com amountGoal + hideTitle
+    const secretAmountHabit = parseTextJson(
+      await client.callTool({
+        name: 'create_habit',
+        arguments: {
+          title: 'Terapia diária',
+          icon: 'heart',
+          hideTitle: true,
+          amountGoal: { type: 'minutes', target: 30, step: 15 },
+          today: '2026-12-18'
+        }
+      })
+    );
+    const secretHabitId = (secretAmountHabit.habit as { id: string }).id;
+    await client.callTool({
+      name: 'set_habit_progress',
+      arguments: { habitId: secretHabitId, value: 45, date: '2026-12-20' }
+    });
+
+    const createdAuto = parseTextJson(
+      await client.callTool({
+        name: 'create_goal',
+        arguments: {
+          title: 'Meta secreta de minutos',
+          note: 'Detalhe privado',
+          kind: 'habit-amount',
+          habitId: secretHabitId,
+          target: 90,
+          cadence: 'total',
+          startDate: '2026-12-01',
+          endDate: '2026-12-31',
+          today: '2026-12-20'
+        }
+      })
+    );
+    const autoGoal = createdAuto.goal as {
+      id: string;
+      title: string;
+      hiddenTitle: boolean;
+      note?: string;
+      habitTitle?: string;
+      progress: { current: number; percent: number; valueLabel: string };
+    };
+    expect(autoGoal.hiddenTitle).toBe(true);
+    expect(autoGoal.title).toBe('Meta oculta');
+    expect(autoGoal.note).toBeUndefined();
+    expect(autoGoal.habitTitle).toBe(HIDDEN_LABEL);
+    expect(autoGoal.progress.current).toBe(45);
+    expect(autoGoal.progress.percent).toBe(50);
+    expect(autoGoal.progress.valueLabel).toBe('45 de 90');
+
+    // Não aceita set_goal_progress em meta automática
+    const rejectAutoWrite = await client.callTool({
+      name: 'set_goal_progress',
+      arguments: { goalId: autoGoal.id, current: 90 }
+    });
+    expect(rejectAutoWrite.isError).toBe(true);
+
+    // Com showHidden=true revela título, nota e unidade
+    const visibleConn = await connect(true);
+    try {
+      const visibleRes = parseTextJson(
+        await visibleConn.client.callTool({
+          name: 'get_goal',
+          arguments: { goalId: autoGoal.id, today: '2026-12-20' }
+        })
+      );
+      const vg = visibleRes.goal as {
+        title: string;
+        hiddenTitle: boolean;
+        note?: string;
+        habitTitle?: string;
+        progress: { valueLabel: string };
+      };
+      expect(vg.hiddenTitle).toBe(false);
+      expect(vg.title).toBe('Meta secreta de minutos');
+      expect(vg.note).toBe('Detalhe privado');
+      expect(vg.habitTitle).toBe('Terapia diária');
+      expect(vg.progress.valueLabel).toBe('45 de 90 min');
+    } finally {
+      await visibleConn.close();
+    }
   });
 });
