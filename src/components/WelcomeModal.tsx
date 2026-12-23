@@ -119,7 +119,13 @@ export const WelcomeModal: React.FC<WelcomeModalProps> = ({ onAccept }) => {
             >
               Política de Privacidade
             </button>
-            .
+            .{' '}
+            <a
+              href="/sobre"
+              className="inline-flex items-center min-h-[44px] px-1 underline text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-50"
+            >
+              Sobre
+            </a>
           </p>
         </div>
       </div>
