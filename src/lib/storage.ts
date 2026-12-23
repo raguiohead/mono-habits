@@ -3,7 +3,7 @@ import { sanitizeMonolithSeen } from './monolith';
 import { type Habit, type LogsMap, type ProgressMap, type GracesMap, type SlipsMap, type PomoSession, type PomoKind, type PomoTask } from '@/types/habit';
 import { type Goal } from '@/types/goal';
 import { sanitizeProgress, withNormalizedAmountGoal } from './amountGoals';
-import { normalizeGoal } from './goals';
+import { normalizeGoal, sanitizePendingGoalOps, type PendingGoalOps } from './goals';
 import { sanitizeSlips } from './avoid';
 import { sanitizeLockConfig, type LockConfig } from './lock';
 import { sanitizeGraces } from './graces';
@@ -40,6 +40,8 @@ const LOCK_STORAGE_KEY = 'mono_habits_lock_v1';
 const LAST_SYNCED_UID_KEY = 'mono_habits_last_uid_v1';
 const TASKS_STORAGE_KEY = 'mono_habits_tasks_v1';
 const GOALS_STORAGE_KEY = 'mono_habits_goals_v1';
+const GOALS_PENDING_KEY = 'mono_habits_goals_pending_v1';
+const GOALS_MIGRATED_PREFIX = 'mono_goals_migrated_';
 const CALENDAR_STORAGE_KEY = 'mono_habits_calendar_v1';
 const REPLAN_DISMISSED_KEY = 'mono_habits_replan_dismissed_v1';
 
@@ -293,6 +295,58 @@ export function saveLocalGoals(goals: Goal[]): boolean {
   } catch (error) {
     console.error('Falha ao salvar metas no localStorage:', error);
     return false;
+  }
+}
+
+export function loadGoalsPendingOps(): PendingGoalOps {
+  try {
+    const raw = localStorage.getItem(GOALS_PENDING_KEY);
+    return raw ? sanitizePendingGoalOps(JSON.parse(raw)) : { upserts: {}, deletes: {} };
+  } catch {
+    return { upserts: {}, deletes: {} };
+  }
+}
+
+export function saveGoalsPendingOps(ops: PendingGoalOps): void {
+  try {
+    if (Object.keys(ops.upserts).length === 0 && Object.keys(ops.deletes).length === 0) {
+      localStorage.removeItem(GOALS_PENDING_KEY);
+    } else {
+      localStorage.setItem(GOALS_PENDING_KEY, JSON.stringify(ops));
+    }
+  } catch {
+    /* ignora falha de storage */
+  }
+}
+
+export function hasGoalsMigrated(uid: string): boolean {
+  try {
+    return localStorage.getItem(`${GOALS_MIGRATED_PREFIX}${uid}`) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function setGoalsMigrated(uid: string, migrated: boolean): void {
+  try {
+    const key = `${GOALS_MIGRATED_PREFIX}${uid}`;
+    if (migrated) localStorage.setItem(key, '1');
+    else localStorage.removeItem(key);
+  } catch {
+    /* ignora falha de storage */
+  }
+}
+
+function clearGoalsMigrationFlags(): void {
+  try {
+    const toRemove: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith(GOALS_MIGRATED_PREFIX)) toRemove.push(k);
+    }
+    toRemove.forEach((k) => localStorage.removeItem(k));
+  } catch {
+    /* ignora falha de storage */
   }
 }
 
@@ -624,6 +678,7 @@ export function clearLocalAccountData(): void {
       SLIPS_STORAGE_KEY,
       TASKS_STORAGE_KEY,
       GOALS_STORAGE_KEY,
+      GOALS_PENDING_KEY,
       CALENDAR_STORAGE_KEY,
       POMO_SESSIONS_KEY,
       REMINDER_SENT_KEY,
@@ -635,6 +690,7 @@ export function clearLocalAccountData(): void {
       GOAL_DISMISSED_KEY,
       REPLAN_DISMISSED_KEY
     ].forEach((k) => localStorage.removeItem(k));
+    clearGoalsMigrationFlags();
   } catch (error) {
     console.warn('Falha ao limpar dados da conta anterior', error);
   }
@@ -717,6 +773,7 @@ export function clearLocalUserData(): void {
       REPLAN_DISMISSED_KEY,
       LAST_SYNCED_UID_KEY
     ].forEach((k) => localStorage.removeItem(k));
+    clearGoalsMigrationFlags();
   } catch (error) {
     console.warn('Falha ao limpar dados locais', error);
   }

@@ -1,15 +1,25 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { type Goal, type GoalCadence, type GoalKind } from '@/types/goal';
 import { useHabits } from '@/context/HabitsContext';
-import { getLastSyncedUid, loadLocalGoals, saveLocalGoals } from '@/lib/storage';
 import {
+  getLastSyncedUid,
+  hasGoalsMigrated,
+  loadGoalsPendingOps,
+  loadLocalGoals,
+  saveGoalsPendingOps,
+  saveLocalGoals,
+  setGoalsMigrated
+} from '@/lib/storage';
+import {
+  EMPTY_PENDING_GOAL_OPS,
   MAX_GOAL_CURRENT,
   MIN_GOAL_CURRENT,
   detachHabitFromGoals,
-  mergeGoals,
   newGoalId,
   normalizeGoal,
-  toFirestoreGoal
+  reconcileGoalsSnapshot,
+  toFirestoreGoal,
+  type PendingGoalOps
 } from '@/lib/goals';
 import {
   appId,
@@ -64,8 +74,9 @@ export const GoalsProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const goalsRef = useRef<Goal[]>(goals);
   goalsRef.current = goals;
 
+  const pendingRef = useRef<PendingGoalOps>(loadGoalsPendingOps());
   const [syncError, setSyncError] = useState<string | null>(null);
-  const initialSyncedUidRef = useRef<string | null>(null);
+  const initialSnapshotDoneRef = useRef<string | null>(null);
 
   const commitLocal = useCallback(
     (next: Goal[]): boolean => {
@@ -80,11 +91,116 @@ export const GoalsProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     [showToast]
   );
 
+  const commitPending = useCallback((next: PendingGoalOps) => {
+    pendingRef.current = next;
+    saveGoalsPendingOps(next);
+  }, []);
+
+  const markPendingUpsert = useCallback(
+    (goalId: string, updatedAt: number) => {
+      const next: PendingGoalOps = {
+        upserts: { ...pendingRef.current.upserts, [goalId]: updatedAt },
+        deletes: { ...pendingRef.current.deletes }
+      };
+      delete next.deletes[goalId];
+      commitPending(next);
+    },
+    [commitPending]
+  );
+
+  const clearPendingUpsertIfMatch = useCallback(
+    (goalId: string, updatedAt: number) => {
+      if (pendingRef.current.upserts[goalId] !== updatedAt) return;
+      const upserts = { ...pendingRef.current.upserts };
+      delete upserts[goalId];
+      commitPending({ upserts, deletes: { ...pendingRef.current.deletes } });
+    },
+    [commitPending]
+  );
+
+  const markPendingDelete = useCallback(
+    (goalId: string, deletedAt: number) => {
+      const upserts = { ...pendingRef.current.upserts };
+      delete upserts[goalId];
+      const next: PendingGoalOps = {
+        upserts,
+        deletes: { ...pendingRef.current.deletes, [goalId]: deletedAt }
+      };
+      commitPending(next);
+    },
+    [commitPending]
+  );
+
+  const clearPendingDeleteIfMatch = useCallback(
+    (goalId: string, deletedAt: number) => {
+      if (pendingRef.current.deletes[goalId] !== deletedAt) return;
+      const deletes = { ...pendingRef.current.deletes };
+      delete deletes[goalId];
+      commitPending({ upserts: { ...pendingRef.current.upserts }, deletes });
+    },
+    [commitPending]
+  );
+
+  // Dispara gravação no Firestore em segundo plano sem travar a interface
+  const pushGoalInBackground = useCallback(
+    (goal: Goal) => {
+      const activeUser = userRef.current;
+      if (!activeUser || !db || !isFirebaseConfigured) return;
+
+      const ref = doc(db, 'artifacts', appId, 'users', activeUser.uid, 'goals', goal.id);
+      void setDoc(ref, toFirestoreGoal(goal))
+        .then(() => {
+          if (userRef.current?.uid !== activeUser.uid) return;
+          clearPendingUpsertIfMatch(goal.id, goal.updatedAt);
+          setSyncError(null);
+        })
+        .catch((err) => {
+          if (userRef.current?.uid !== activeUser.uid) return;
+          console.error('[Firestore] Servidor recusou a gravação da meta:', err);
+          const msg = 'Não foi possível salvar a meta na nuvem. Ela continua salva neste aparelho.';
+          setSyncError(msg);
+          showToast(msg);
+        });
+    },
+    [clearPendingUpsertIfMatch, showToast]
+  );
+
+  // Dispara exclusão no Firestore em segundo plano sem travar a interface
+  const deleteGoalInBackground = useCallback(
+    (goal: Goal, deletedAt: number) => {
+      const activeUser = userRef.current;
+      if (!activeUser || !db || !isFirebaseConfigured) return;
+
+      const ref = doc(db, 'artifacts', appId, 'users', activeUser.uid, 'goals', goal.id);
+      void deleteDoc(ref)
+        .then(() => {
+          if (userRef.current?.uid !== activeUser.uid) return;
+          clearPendingDeleteIfMatch(goal.id, deletedAt);
+          setSyncError(null);
+        })
+        .catch((err) => {
+          if (userRef.current?.uid !== activeUser.uid) return;
+          console.error('[Firestore] Servidor recusou a exclusão da meta:', err);
+          clearPendingDeleteIfMatch(goal.id, deletedAt);
+          // Restaura a meta para não sumir calada
+          const restored = [...goalsRef.current.filter((g) => g.id !== goal.id), goal].sort(
+            (a, b) => b.createdAt - a.createdAt
+          );
+          commitLocal(restored);
+          const msg = 'Não foi possível excluir a meta na nuvem.';
+          setSyncError(msg);
+          showToast(msg);
+        });
+    },
+    [clearPendingDeleteIfMatch, commitLocal, showToast]
+  );
+
   // Sincronização em tempo real com Firestore (`goals/{goalId}`)
   useEffect(() => {
     if (!user || !db || !isFirebaseConfigured) {
-      initialSyncedUidRef.current = null;
+      initialSnapshotDoneRef.current = null;
       setSyncError(null);
+      pendingRef.current = loadGoalsPendingOps();
       const local = loadLocalGoals();
       goalsRef.current = local;
       setGoals(local);
@@ -95,6 +211,14 @@ export const GoalsProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const uid = user.uid;
     const lastUid = getLastSyncedUid();
     const isDifferentOwner = lastUid !== null && lastUid !== uid;
+
+    // Troca de conta: limpa imediatamente as metas da conta anterior antes do primeiro snapshot
+    if (isDifferentOwner) {
+      commitPending({ upserts: {}, deletes: {} });
+      commitLocal([]);
+      setSyncError(null);
+    }
+
     const goalsCol = collection(activeDb, 'artifacts', appId, 'users', uid, 'goals');
 
     const unsub = onSnapshot(
@@ -113,37 +237,54 @@ export const GoalsProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           }
         });
 
-        // Primeira sincronização deste usuário: mescla metas locais → nuvem sem duplicar nem perder
-        if (initialSyncedUidRef.current !== uid) {
-          initialSyncedUidRef.current = uid;
-          const localGoals = isDifferentOwner ? [] : goalsRef.current;
-          const merged = mergeGoals(localGoals, remoteGoals);
+        const isInitialSnapshot = initialSnapshotDoneRef.current !== uid;
+        const fromCache = Boolean(snapshot.metadata?.fromCache);
 
-          const remoteById = new Map(remoteGoals.map((g) => [g.id, g]));
-          const toUpload = merged.filter((g) => {
-            const remote = remoteById.get(g.id);
-            return !remote || g.updatedAt > remote.updatedAt;
-          });
+        const decision = reconcileGoalsSnapshot({
+          uid,
+          lastSyncedUid: getLastSyncedUid(),
+          hasMigrated: hasGoalsMigrated(uid),
+          fromCache,
+          localGoals: goalsRef.current,
+          remoteGoals,
+          removedRemoteIds,
+          pending: pendingRef.current,
+          isInitialSnapshot
+        });
 
-          if (toUpload.length > 0) {
-            Promise.all(
-              toUpload.map((g) =>
-                setDoc(doc(activeDb, 'artifacts', appId, 'users', uid, 'goals', g.id), toFirestoreGoal(g))
-              )
-            ).catch((err) => {
-              console.warn('[Firestore] Falha ao enviar metas locais na entrada da conta:', err);
-              const msg = 'Algumas metas locais não puderam ser enviadas para a nuvem.';
-              setSyncError(msg);
-              showToast(msg);
-            });
-          }
-
-          commitLocal(merged);
+        if (decision.ignoredEmptyCache) {
           return;
         }
 
-        const merged = mergeGoals(goalsRef.current, remoteGoals, removedRemoteIds);
-        commitLocal(merged);
+        if (!fromCache) {
+          initialSnapshotDoneRef.current = uid;
+        }
+        if (decision.markMigrated) {
+          setGoalsMigrated(uid, true);
+        }
+
+        commitPending(decision.nextPending);
+        commitLocal(decision.nextLocal);
+
+        for (const g of decision.toUpload) {
+          pushGoalInBackground(g);
+        }
+        for (const id of decision.toDelete) {
+          const deletedAt = decision.nextPending.deletes[id] ?? Date.now();
+          const ref = doc(activeDb, 'artifacts', appId, 'users', uid, 'goals', id);
+          void deleteDoc(ref)
+            .then(() => {
+              if (userRef.current?.uid !== uid) return;
+              clearPendingDeleteIfMatch(id, deletedAt);
+            })
+            .catch((err) => {
+              if (userRef.current?.uid !== uid) return;
+              console.warn('[Firestore] Falha ao confirmar exclusão pendente da meta:', err);
+              const msg = 'Não foi possível sincronizar a exclusão de uma meta na nuvem.';
+              setSyncError(msg);
+              showToast(msg);
+            });
+        }
       },
       (error) => {
         console.warn('[Firestore] Erro ao carregar metas:', error);
@@ -156,32 +297,21 @@ export const GoalsProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return () => {
       unsub();
     };
-  }, [user, commitLocal, showToast]);
+  }, [user, commitLocal, commitPending, pushGoalInBackground, clearPendingDeleteIfMatch, showToast]);
 
   const persistGoal = useCallback(
-    async (goal: Goal): Promise<boolean> => {
+    (goal: Goal): boolean => {
       const next = [...goalsRef.current.filter((g) => g.id !== goal.id), goal].sort(
         (a, b) => b.createdAt - a.createdAt
       );
-      commitLocal(next);
-
-      const activeUser = userRef.current;
-      if (activeUser && db && isFirebaseConfigured) {
-        try {
-          const ref = doc(db, 'artifacts', appId, 'users', activeUser.uid, 'goals', goal.id);
-          await setDoc(ref, toFirestoreGoal(goal));
-          setSyncError(null);
-        } catch (err) {
-          console.error('[Firestore] Servidor recusou a gravação da meta:', err);
-          const msg = 'Não foi possível salvar a meta na nuvem. Ela continua salva neste aparelho.';
-          setSyncError(msg);
-          showToast(msg);
-          return false;
-        }
+      const savedLocally = commitLocal(next);
+      if (userRef.current && db && isFirebaseConfigured) {
+        markPendingUpsert(goal.id, goal.updatedAt);
+        pushGoalInBackground(goal);
       }
-      return true;
+      return savedLocally;
     },
-    [commitLocal, showToast]
+    [commitLocal, markPendingUpsert, pushGoalInBackground]
   );
 
   const createGoal = useCallback(
@@ -204,8 +334,8 @@ export const GoalsProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       });
       if (!normalized) return null;
 
-      await persistGoal(normalized);
-      showToast('Meta criada.');
+      const saved = persistGoal(normalized);
+      if (saved) showToast('Meta criada.');
       return normalized;
     },
     [persistGoal, showToast]
@@ -249,7 +379,7 @@ export const GoalsProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         if (candidate.cadence === undefined) candidate.cadence = 'total';
       }
 
-      // Ao trocar o tipo ou alvo, remove doneAt se não for mais alcançada
+      // Ao trocar o tipo, limpa doneAt
       if (nextKind !== existing.kind) {
         delete candidate.doneAt;
       }
@@ -257,9 +387,20 @@ export const GoalsProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const normalized = normalizeGoal(candidate);
       if (!normalized) return false;
 
-      await persistGoal(normalized);
-      showToast('Meta atualizada.');
-      return true;
+      // Recalcula doneAt para metas manuais (ex.: aumentar alvo de 12 para 24 com 12 feitos reabre a meta)
+      if (normalized.kind === 'manual') {
+        const cur = normalized.current ?? 0;
+        const tgt = normalized.target ?? 1;
+        if (cur >= tgt) {
+          normalized.doneAt = normalized.doneAt ?? Date.now();
+        } else {
+          delete normalized.doneAt;
+        }
+      }
+
+      const saved = persistGoal(normalized);
+      if (saved) showToast('Meta atualizada.');
+      return saved;
     },
     [persistGoal, showToast]
   );
@@ -269,30 +410,19 @@ export const GoalsProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const existing = goalsRef.current.find((g) => g.id === goalId);
       if (!existing) return false;
 
+      const deletedAt = Date.now();
       const next = goalsRef.current.filter((g) => g.id !== goalId);
       commitLocal(next);
 
-      const activeUser = userRef.current;
-      if (activeUser && db && isFirebaseConfigured) {
-        try {
-          const ref = doc(db, 'artifacts', appId, 'users', activeUser.uid, 'goals', goalId);
-          await deleteDoc(ref);
-          setSyncError(null);
-        } catch (err) {
-          console.error('[Firestore] Servidor recusou a exclusão da meta:', err);
-          // Restaura a meta para não sumir calada
-          commitLocal([...goalsRef.current, existing].sort((a, b) => b.createdAt - a.createdAt));
-          const msg = 'Não foi possível excluir a meta na nuvem.';
-          setSyncError(msg);
-          showToast(msg);
-          return false;
-        }
+      if (userRef.current && db && isFirebaseConfigured) {
+        markPendingDelete(goalId, deletedAt);
+        deleteGoalInBackground(existing, deletedAt);
       }
 
       showToast('Meta excluída.');
       return true;
     },
-    [commitLocal, showToast]
+    [commitLocal, markPendingDelete, deleteGoalInBackground, showToast]
   );
 
   const adjustManualGoal = useCallback(
@@ -316,14 +446,14 @@ export const GoalsProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           : { doneAt: undefined })
       };
 
-      await persistGoal(updated);
+      persistGoal(updated);
 
       if (reachedNow) {
         const label = opts?.discreet ? 'Meta alcançada!' : `Meta alcançada: ${existing.title}!`;
         showToast(label, {
           label: 'Desfazer',
           onClick: () => {
-            void persistGoal({
+            persistGoal({
               ...updated,
               current: prevCurrent,
               doneAt: prevDoneAt,
@@ -349,14 +479,14 @@ export const GoalsProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         updatedAt: Date.now()
       };
 
-      await persistGoal(updated);
+      persistGoal(updated);
 
       if (markingDone) {
         const label = opts?.discreet ? 'Meta alcançada!' : `Meta alcançada: ${existing.title}!`;
         showToast(label, {
           label: 'Desfazer',
           onClick: () => {
-            void persistGoal({
+            persistGoal({
               ...updated,
               doneAt: prevDoneAt,
               updatedAt: Date.now()
@@ -382,8 +512,8 @@ export const GoalsProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         updatedAt: Date.now()
       };
 
-      await persistGoal(updated);
-      showToast(nextArchived ? 'Meta arquivada.' : 'Meta restaurada.');
+      const saved = persistGoal(updated);
+      if (saved) showToast(nextArchived ? 'Meta arquivada.' : 'Meta restaurada.');
     },
     [persistGoal, showToast]
   );
@@ -394,28 +524,14 @@ export const GoalsProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       if (changed.length === 0) return;
       commitLocal(next);
 
-      const activeUser = userRef.current;
-      if (activeUser && db && isFirebaseConfigured) {
-        const activeDb = db;
-        try {
-          await Promise.all(
-            changed.map((g) =>
-              setDoc(
-                doc(activeDb, 'artifacts', appId, 'users', activeUser.uid, 'goals', g.id),
-                toFirestoreGoal(g)
-              )
-            )
-          );
-          setSyncError(null);
-        } catch (err) {
-          console.error('[Firestore] Falha ao desvincular hábito das metas:', err);
-          const msg = 'O hábito foi excluído, mas não foi possível atualizar as metas na nuvem.';
-          setSyncError(msg);
-          showToast(msg);
+      if (userRef.current && db && isFirebaseConfigured) {
+        for (const g of changed) {
+          markPendingUpsert(g.id, g.updatedAt);
+          pushGoalInBackground(g);
         }
       }
     },
-    [commitLocal, showToast]
+    [commitLocal, markPendingUpsert, pushGoalInBackground]
   );
 
   const getGoalsForHabit = useCallback(
@@ -427,6 +543,9 @@ export const GoalsProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const archivedGoals = useMemo(() => goals.filter((g) => g.archived), [goals]);
 
   const clearSyncError = useCallback(() => setSyncError(null), []);
+
+  // Re-exporta helper vazio para evitar import morto caso usado em testes
+  void EMPTY_PENDING_GOAL_OPS;
 
   const value = useMemo(
     () => ({

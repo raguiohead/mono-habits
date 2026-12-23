@@ -163,6 +163,205 @@ export function toFirestoreGoal(goal: Goal): Record<string, unknown> {
   return doc;
 }
 
+/** Operações locais ainda não confirmadas pelo servidor */
+export interface PendingGoalOps {
+  /** id -> updatedAt da gravação local pendente */
+  upserts: Record<string, number>;
+  /** id -> timestamp da exclusão local pendente */
+  deletes: Record<string, number>;
+}
+
+export const EMPTY_PENDING_GOAL_OPS: PendingGoalOps = { upserts: {}, deletes: {} };
+
+export function sanitizePendingGoalOps(raw: unknown): PendingGoalOps {
+  if (!raw || typeof raw !== 'object') return { upserts: {}, deletes: {} };
+  const r = raw as Record<string, unknown>;
+  const upserts: Record<string, number> = {};
+  const deletes: Record<string, number> = {};
+  if (r.upserts && typeof r.upserts === 'object') {
+    for (const [k, v] of Object.entries(r.upserts as Record<string, unknown>)) {
+      if (k && typeof v === 'number' && Number.isFinite(v) && v >= 0) upserts[k] = v;
+    }
+  }
+  if (r.deletes && typeof r.deletes === 'object') {
+    for (const [k, v] of Object.entries(r.deletes as Record<string, unknown>)) {
+      if (k && typeof v === 'number' && Number.isFinite(v) && v >= 0) deletes[k] = v;
+    }
+  }
+  return { upserts, deletes };
+}
+
+export interface GoalSyncDecisionInput {
+  uid: string;
+  lastSyncedUid: string | null;
+  hasMigrated: boolean;
+  fromCache: boolean;
+  localGoals: Goal[];
+  remoteGoals: Goal[];
+  removedRemoteIds?: Set<string>;
+  pending: PendingGoalOps;
+  isInitialSnapshot: boolean;
+}
+
+export interface GoalSyncDecision {
+  discardLocal: boolean;
+  nextLocal: Goal[];
+  toUpload: Goal[];
+  toDelete: string[];
+  nextPending: PendingGoalOps;
+  markMigrated: boolean;
+  ignoredEmptyCache: boolean;
+}
+
+/**
+ * Decisão pura de sincronização local ↔ nuvem para metas:
+ * - Conta diferente (`lastSyncedUid !== null && lastSyncedUid !== uid`): descarta o local, não migra.
+ * - Snapshot vazio vindo do cache (`fromCache`): não apaga dados locais nem marca migração.
+ * - Primeira entrada da conta (`isInitialSnapshot && !hasMigrated`): mescla local → nuvem (LWW).
+ * - Após migração: a nuvem é a fonte da verdade; exclusões em outros aparelhos NÃO ressuscitam.
+ *   Apenas metas com gravação local pendente (`pending.upserts`/`pending.deletes`) são preservadas/reenviadas.
+ */
+export function reconcileGoalsSnapshot(input: GoalSyncDecisionInput): GoalSyncDecision {
+  const {
+    uid,
+    lastSyncedUid,
+    hasMigrated,
+    fromCache,
+    localGoals,
+    remoteGoals,
+    removedRemoteIds = new Set<string>(),
+    pending,
+    isInitialSnapshot
+  } = input;
+
+  const isDifferentOwner = lastSyncedUid !== null && lastSyncedUid !== uid;
+  if (isDifferentOwner) {
+    return {
+      discardLocal: true,
+      nextLocal: fromCache && remoteGoals.length === 0 ? [] : [...remoteGoals].sort((a, b) => b.createdAt - a.createdAt),
+      toUpload: [],
+      toDelete: [],
+      nextPending: { upserts: {}, deletes: {} },
+      markMigrated: !fromCache,
+      ignoredEmptyCache: false
+    };
+  }
+
+  // Snapshot vazio vindo exclusivamente do cache local não pode ser lido como "tudo foi apagado"
+  if (fromCache && remoteGoals.length === 0 && (localGoals.length > 0 || !hasMigrated)) {
+    return {
+      discardLocal: false,
+      nextLocal: localGoals,
+      toUpload: [],
+      toDelete: [],
+      nextPending: {
+        upserts: { ...pending.upserts },
+        deletes: { ...pending.deletes }
+      },
+      markMigrated: false,
+      ignoredEmptyCache: true
+    };
+  }
+
+  const remoteById = new Map(remoteGoals.map((g) => [g.id, g]));
+  const localById = new Map(localGoals.map((g) => [g.id, g]));
+  const nextPending: PendingGoalOps = {
+    upserts: { ...pending.upserts },
+    deletes: { ...pending.deletes }
+  };
+  const toUpload: Goal[] = [];
+  const toDelete: string[] = [];
+
+  // Primeira entrada da conta neste aparelho: mescla local → nuvem sem duplicar nem perder
+  if (isInitialSnapshot && !hasMigrated) {
+    const merged = mergeGoals(
+      localGoals.filter((g) => !(g.id in nextPending.deletes)),
+      remoteGoals.filter((g) => !(g.id in nextPending.deletes))
+    );
+    for (const g of merged) {
+      const remote = remoteById.get(g.id);
+      if (!remote || g.updatedAt > remote.updatedAt) {
+        toUpload.push(g);
+        if (!fromCache) {
+          nextPending.upserts[g.id] = g.updatedAt;
+        }
+      } else {
+        delete nextPending.upserts[g.id];
+      }
+    }
+    for (const id of Object.keys(nextPending.deletes)) {
+      if (remoteById.has(id)) {
+        toDelete.push(id);
+      } else if (!fromCache) {
+        delete nextPending.deletes[id];
+      }
+    }
+    return {
+      discardLocal: false,
+      nextLocal: merged,
+      toUpload,
+      toDelete,
+      nextPending,
+      markMigrated: !fromCache,
+      ignoredEmptyCache: false
+    };
+  }
+
+  // Após a primeira migração: a nuvem manda, exceto operações pendentes ainda não confirmadas
+  const resultMap = new Map<string, Goal>();
+
+  for (const remote of remoteGoals) {
+    if (remote.id in nextPending.deletes) {
+      toDelete.push(remote.id);
+      continue;
+    }
+    const pendingUpdatedAt = nextPending.upserts[remote.id];
+    const local = localById.get(remote.id);
+    if (pendingUpdatedAt !== undefined && local && local.updatedAt > remote.updatedAt) {
+      // Edição local mais nova ainda não confirmada pelo servidor
+      resultMap.set(remote.id, local);
+      toUpload.push(local);
+    } else {
+      // Servidor confirmou (ou edição concorrente mais recente venceu)
+      if (pendingUpdatedAt !== undefined && !fromCache && remote.updatedAt >= pendingUpdatedAt) {
+        delete nextPending.upserts[remote.id];
+      }
+      resultMap.set(remote.id, remote);
+    }
+  }
+
+  // Metas locais ausentes do snapshot remoto: só mantém se houver upsert pendente
+  for (const local of localGoals) {
+    if (resultMap.has(local.id) || local.id in nextPending.deletes) continue;
+    if (removedRemoteIds.has(local.id) && !(local.id in nextPending.upserts)) continue;
+    if (local.id in nextPending.upserts) {
+      resultMap.set(local.id, local);
+      toUpload.push(local);
+    }
+    // Caso contrário: excluída em outro aparelho -> não ressuscita
+  }
+
+  // Limpa deletes já confirmados pelo servidor
+  if (!fromCache) {
+    for (const id of Object.keys(nextPending.deletes)) {
+      if (!remoteById.has(id)) {
+        delete nextPending.deletes[id];
+      }
+    }
+  }
+
+  const nextLocal = Array.from(resultMap.values()).sort((a, b) => b.createdAt - a.createdAt);
+  return {
+    discardLocal: false,
+    nextLocal,
+    toUpload,
+    toDelete,
+    nextPending,
+    markMigrated: false,
+    ignoredEmptyCache: false
+  };
+}
+
 /**
  * Mescla metas locais e remotas usando LWW (`updatedAt`), sem duplicar nem perder metas.
  * IDs explicitamente removidos no servidor são descartados.
@@ -513,7 +712,15 @@ export function formatGoalValue(
   }
 
   const target = result.target ?? goal.target ?? 0;
-  const suffix = goal.cadence === 'week' ? ' esta semana' : '';
+  const isWeekly = goal.cadence === 'week';
+
+  // Meta semanal já encerrada: mostra o resumo de semanas cumpridas em vez de "esta semana"
+  if (isWeekly && result.group === 'ended') {
+    if (result.weeksTotal <= 0) return 'Sem semanas no período';
+    return `${result.weeksMet} de ${result.weeksTotal} ${pluralWord(result.weeksTotal, 'semana cumprida', 'semanas cumpridas')}`;
+  }
+
+  const suffix = isWeekly ? ' esta semana' : '';
 
   if (goal.kind === 'manual') {
     const unit = !discreet && goal.unit ? ` ${goal.unit}` : '';
