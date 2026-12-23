@@ -235,9 +235,13 @@ export async function cancelNativeReminders(): Promise<void> {
   }
 }
 
+/** Evento disparado ao voltar da tela de configuração de alarmes exatos do Android */
+export const EXACT_ALARM_CHANGED_EVENT = 'mono-habits:exact-alarm-changed';
+
 /**
  * Cancela os lembretes anteriores (1000–1006) e agenda os novos para os próximos dias no nativo.
- * Usa alarme inexato com `allowWhileIdle: true` (funciona com o app fechado sem exigir SCHEDULE_EXACT_ALARM).
+ * Usa alarme exato (`isExactNotification: true`) quando permitido no Android (ou Android 11 ou anterior);
+ * sem a permissão, usa alarme inexato com `allowWhileIdle: true` sem abrir telas do sistema.
  */
 export async function scheduleNativeReminders(
   items: { offset: number; at: Date; body: string }[]
@@ -263,6 +267,8 @@ export async function scheduleNativeReminders(
     if (seq !== reminderSeq || nativePermission !== 'granted') return false;
     await ensureNativeChannel();
     if (seq !== reminderSeq) return false;
+    const exact = await checkNativeExactAlarm();
+    if (seq !== reminderSeq) return false;
     await LocalNotifications.schedule({
       notifications: items.map((it) => ({
         id: NATIVE_REMINDER_BASE_ID + it.offset,
@@ -270,7 +276,7 @@ export async function scheduleNativeReminders(
         body: it.body,
         channelId: NATIVE_CHANNEL_ID,
         schedule: { at: it.at, allowWhileIdle: true },
-        isExactNotification: false
+        isExactNotification: exact
       }))
     });
     return true;
@@ -297,7 +303,9 @@ export async function cancelNativeHabitReminders(): Promise<void> {
 
 /**
  * Cancela os lembretes individuais anteriores (3000–3999) e agenda os novos no nativo.
- * Usa alarme inexato com `allowWhileIdle: true` e ação "Marcar como feito" (`HABIT_REMINDER`).
+ * Usa alarme exato quando permitido no Android (ou Android 11 ou anterior); sem a permissão,
+ * usa alarme inexato com `allowWhileIdle: true` sem abrir telas do sistema.
+ * Inclui ação "Marcar como feito" (`HABIT_REMINDER`).
  */
 export async function scheduleNativeHabitReminders(items: HabitReminderItem[]): Promise<boolean> {
   if (!Capacitor.isNativePlatform()) return false;
@@ -326,6 +334,8 @@ export async function scheduleNativeHabitReminders(items: HabitReminderItem[]): 
     await ensureNativeChannel();
     await ensureNativeHabitReminderActions();
     if (seq !== habitReminderSeq) return false;
+    const exact = await checkNativeExactAlarm();
+    if (seq !== habitReminderSeq) return false;
     await LocalNotifications.schedule({
       notifications: items.map((it) => ({
         id: it.id,
@@ -339,7 +349,7 @@ export async function scheduleNativeHabitReminders(items: HabitReminderItem[]): 
           dateKey: it.dateKey
         },
         schedule: { at: it.at, allowWhileIdle: true },
-        isExactNotification: false
+        isExactNotification: exact
       }))
     });
     if (seq !== habitReminderSeq) {
@@ -393,7 +403,11 @@ export async function openNativeExactAlarmSetting(): Promise<boolean> {
   if (!Capacitor.isNativePlatform()) return true;
   try {
     const res = await LocalNotifications.changeExactNotificationSetting();
-    return res.exact_alarm === 'granted';
+    const granted = res.exact_alarm === 'granted';
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event(EXACT_ALARM_CHANGED_EVENT));
+    }
+    return granted;
   } catch {
     return false;
   }
