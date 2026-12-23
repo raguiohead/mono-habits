@@ -7,6 +7,32 @@ export const PUBLIC_STATIC_ROUTES = ['/sobre', '/privacidade'] as const;
 
 export type PublicStaticRoute = (typeof PUBLIC_STATIC_ROUTES)[number];
 
+/** URL pública da página /sobre (usada no Android para abrir fora da WebView) */
+export const ABOUT_PATH = '/sobre';
+export const ABOUT_PUBLIC_URL = 'https://mono-habits.web.app/sobre';
+
+/**
+ * Resolve o destino e atributos do link para /sobre conforme o ambiente:
+ * - No Android (Capacitor), abre a URL pública no navegador do sistema para não recarregar o app.
+ * - Na web, abre em nova aba para não interromper um Pomo em andamento.
+ */
+export function resolveAboutLinkTarget(isNative: boolean): {
+  href: string;
+  target?: '_blank';
+  rel?: 'noopener noreferrer';
+  external: boolean;
+} {
+  if (isNative) {
+    return { href: ABOUT_PUBLIC_URL, external: true };
+  }
+  return {
+    href: ABOUT_PATH,
+    target: '_blank',
+    rel: 'noopener noreferrer',
+    external: false
+  };
+}
+
 /** Remove barras finais para comparar caminhos com ou sem trailing slash */
 export function normalizePathname(pathname: string): string {
   const trimmed = pathname.replace(/\/+$/, '');

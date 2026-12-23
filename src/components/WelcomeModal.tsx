@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Calendar, EyeOff, Cloud, Timer } from 'lucide-react';
+import { AboutLink } from './AboutLink';
 import { LogoMark } from './LogoMark';
 import { ModalShell } from './ModalShell';
 import { PrivacyContent } from './PrivacyPolicy';
@@ -120,12 +121,9 @@ export const WelcomeModal: React.FC<WelcomeModalProps> = ({ onAccept }) => {
               Política de Privacidade
             </button>
             .{' '}
-            <a
-              href="/sobre"
-              className="inline-flex items-center min-h-[44px] px-1 underline text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-50"
-            >
+            <AboutLink className="inline-flex items-center min-h-[44px] px-1 underline text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-50">
               Sobre
-            </a>
+            </AboutLink>
           </p>
         </div>
       </div>
