@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Check, Trash2, Edit2, ArrowUp, ArrowDown, MoreHorizontal } from 'lucide-react';
 import { type PomoTask } from '@/types/habit';
 import { type TaskProgress } from '@/lib/tasks';
+import { modalStack } from '@/lib/modalStack';
 import { pluralize } from '@/lib/pluralize';
 
 interface TaskRowProps {
@@ -45,13 +46,14 @@ export const TaskRow: React.FC<TaskRowProps> = ({
 
   useEffect(() => {
     if (!menuOpen) return;
+    const stackHandle = modalStack.register(() => setMenuOpen(false));
     const onPointerDown = (e: MouseEvent) => {
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
         setMenuOpen(false);
       }
     };
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && !e.defaultPrevented && stackHandle.isTop()) {
         e.stopPropagation();
         setMenuOpen(false);
       }
@@ -61,6 +63,7 @@ export const TaskRow: React.FC<TaskRowProps> = ({
     return () => {
       document.removeEventListener('mousedown', onPointerDown);
       document.removeEventListener('keydown', onKeyDown);
+      stackHandle.remove();
     };
   }, [menuOpen]);
 
