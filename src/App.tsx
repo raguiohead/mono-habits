@@ -29,6 +29,7 @@ import { UpdateNotice } from '@/components/UpdateNotice';
 import { ListConflictModal } from '@/components/ListConflictModal';
 import { SkeletonLoader } from '@/components/SkeletonLoader';
 import { consumeUrlQuickCapture, listenNativeQuickCapture } from '@/lib/quickCaptureShortcut';
+import { mountAndroidBackButton } from '@/lib/androidBackButton';
 import { type Habit } from '@/types/habit';
 
 // Telas e modais carregados sob demanda: a primeira abertura baixa só o Foco
@@ -229,6 +230,8 @@ const MainContent: React.FC = () => {
 const isPrivacyRoute = () => window.location.pathname.replace(/\/+$/, '') === '/privacidade';
 
 export default function App() {
+  useEffect(() => mountAndroidBackButton(), []);
+
   if (isPrivacyRoute()) {
     return <PrivacyPolicy />;
   }

@@ -300,6 +300,54 @@ test.describe('Modal central de detalhes do hábito', () => {
     expect(deleteBox.y + deleteBox.height).toBeLessThanOrEqual(600);
   });
 
+  test('contador Check-ins mostra apenas os check-ins do hábito aberto', async ({ page }) => {
+    await page.goto('/');
+    await page.getByText('Aceitar e começar').click();
+
+    const createHabit = async (title: string) => {
+      await page.getByRole('button', { name: 'Criar', exact: true }).click();
+      await page.getByRole('dialog').getByRole('button', { name: /Hábito/ }).click();
+      await page.locator('#habit-title').fill(title);
+      await page.getByRole('button', { name: 'Criar Hábito' }).click();
+      await expect(page.getByRole('button', { name: `Ver detalhes de ${title}` })).toBeVisible();
+    };
+
+    await createHabit('Hábito Alpha');
+    await createHabit('Hábito Beta');
+
+    // Marca apenas o primeiro hábito
+    await page.getByRole('button', { name: 'Marcar Hábito Alpha' }).click();
+    await expect(progressText(page)).toContainText('1 de 2 hábitos concluídos');
+
+    const checkInsValue = (dialog: ReturnType<typeof page.getByRole>) =>
+      dialog.getByText('Check-ins', { exact: true }).locator('..').locator('p').nth(1);
+
+    // O primeiro hábito deve mostrar 1
+    await page.getByRole('button', { name: 'Ver detalhes de Hábito Alpha' }).click();
+    let dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    await expect(checkInsValue(dialog)).toHaveText('1');
+    await page.keyboard.press('Escape');
+    await expect(dialog).not.toBeVisible();
+
+    // O segundo hábito nunca foi marcado e deve mostrar 0
+    await page.getByRole('button', { name: 'Ver detalhes de Hábito Beta' }).click();
+    dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    await expect(checkInsValue(dialog)).toHaveText('0');
+
+    // Marcar o segundo hábito dentro do modal passa apenas ele para 1
+    await dialog.getByRole('button', { name: 'Marcar Hábito Beta como feito' }).click();
+    await expect(checkInsValue(dialog)).toHaveText('1');
+    await page.keyboard.press('Escape');
+
+    // O primeiro continua com 1 (não subiu para 2)
+    await page.getByRole('button', { name: 'Ver detalhes de Hábito Alpha' }).click();
+    dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    await expect(checkInsValue(dialog)).toHaveText('1');
+  });
+
   test('botão de olho no modal mantém texto visível coerente com aria-label no modo discreto global', async ({
     page
   }) => {
