@@ -206,4 +206,130 @@ test.describe('Modal central de detalhes do hábito', () => {
     // Não encosta no fundo como bottom sheet
     expect(844 - (box.y + box.height)).toBeGreaterThanOrEqual(12);
   });
+
+  test('clicar no corpo do card (fora do título e botões) abre detalhes em lista, bento, capas e hábito a evitar', async ({
+    page
+  }) => {
+    await openWithExamples(page);
+
+    // Adiciona um hábito a evitar para testar também
+    await page.getByRole('button', { name: 'Criar', exact: true }).click();
+    await page.getByRole('dialog').getByRole('button', { name: /Hábito/ }).click();
+    await page.locator('#habit-title').fill('Evitar refrigerante');
+    await page.getByRole('radio', { name: 'Evitar hábito' }).click();
+    await page.getByRole('button', { name: 'Criar Hábito' }).click();
+    await expect(page.getByText('HÁBITOS DO DIA (5)')).toBeVisible();
+
+    const progressBefore = await progressText(page).innerText();
+
+    const setLayout = async (focusLayout: 'list' | 'bento' | 'gallery') => {
+      await page.evaluate((layout) => {
+        const raw = localStorage.getItem('mono_habits_settings_v1');
+        const current = raw ? JSON.parse(raw) : {};
+        localStorage.setItem('mono_habits_settings_v1', JSON.stringify({ ...current, focusLayout: layout }));
+      }, focusLayout);
+      await page.reload();
+      await expect(page.getByText('HÁBITOS DO DIA (5)')).toBeVisible();
+    };
+
+    for (const layout of ['list', 'bento', 'gallery'] as const) {
+      await setLayout(layout);
+      const card = page.getByTestId('habit-card').first();
+      const box = (await card.boundingBox())!;
+      // Clica no corpo livre do card, longe do checkbox, título e botões de ação (incluindo áreas before:-inset)
+      const pos =
+        layout === 'gallery'
+          ? { x: box.width / 2, y: 24 }
+          : { x: box.width - 12, y: Math.min(box.height - 12, Math.max(12, box.height / 2)) };
+      await card.click({ position: pos });
+
+      await expect(page.getByRole('dialog')).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('dialog')).not.toBeVisible();
+      expect(await progressText(page).innerText()).toBe(progressBefore);
+    }
+
+    // Hábito a evitar: clicar no corpo do card também abre detalhes sem alterar o progresso
+    const avoidCard = page.getByTestId('habit-card').filter({ hasText: 'Evitar refrigerante' });
+    const avoidBox = (await avoidCard.boundingBox())!;
+    await avoidCard.click({ position: { x: avoidBox.width / 2, y: 24 } });
+    await expect(page.getByRole('dialog').getByRole('heading', { name: 'Evitar refrigerante' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    expect(await progressText(page).innerText()).toBe(progressBefore);
+  });
+
+  test('com capa e descrição longa, Editar, Excluir e X ficam visíveis sem rolar em 390x844 e sobra área rolável em 390x600', async ({
+    page
+  }) => {
+    await openWithExamples(page);
+    await page.evaluate(() => {
+      const raw = localStorage.getItem('mono_habits_data_v1');
+      const habits = raw ? JSON.parse(raw) : [];
+      habits[0].cover = { type: 'pattern', pattern: 'grid', tone: 'dark' };
+      habits[0].description =
+        'Manter o foco absoluto durante a manhã sem checar redes sociais, revisar metas do dia, respirar fundo antes de começar cada bloco de estudo.';
+      habits[0].amountGoal = { type: 'count', target: 10, unit: 'páginas', step: 1 };
+      localStorage.setItem('mono_habits_data_v1', JSON.stringify(habits));
+    });
+    await page.reload();
+
+    // 390x844
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole('button', { name: /^Ver detalhes de / }).first().click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+
+    for (const btn of [
+      dialog.getByRole('button', { name: 'Fechar detalhes' }),
+      dialog.getByRole('button', { name: 'Editar' }),
+      dialog.getByRole('button', { name: 'Excluir', exact: true })
+    ]) {
+      const box = (await btn.boundingBox())!;
+      expect(box.y).toBeGreaterThanOrEqual(0);
+      expect(box.y + box.height).toBeLessThanOrEqual(844);
+    }
+
+    // 390x600: rodapé fixo continua visível e a área central rolável tem altura útil
+    await page.setViewportSize({ width: 390, height: 600 });
+    const bodyBox = (await page.getByTestId('habit-detail-body').boundingBox())!;
+    expect(bodyBox.height).toBeGreaterThanOrEqual(200);
+
+    const editBox = (await dialog.getByRole('button', { name: 'Editar' }).boundingBox())!;
+    const deleteBox = (await dialog.getByRole('button', { name: 'Excluir', exact: true }).boundingBox())!;
+    expect(editBox.y + editBox.height).toBeLessThanOrEqual(600);
+    expect(deleteBox.y + deleteBox.height).toBeLessThanOrEqual(600);
+  });
+
+  test('botão de olho no modal mantém texto visível coerente com aria-label no modo discreto global', async ({
+    page
+  }) => {
+    await openWithExamples(page);
+    await page.getByRole('button', { name: 'Ativar modo discreto' }).click();
+    await page.getByRole('button', { name: 'Ver detalhes de hábito oculto' }).first().click();
+
+    const dialog = page.getByRole('dialog');
+    const eyeBtn = dialog.getByRole('button', { name: /Título oculto pelo Modo Discreto/ });
+    await expect(eyeBtn).toBeVisible();
+    await expect(eyeBtn).toHaveAttribute(
+      'aria-label',
+      'Título oculto pelo Modo Discreto (manter oculto individualmente)'
+    );
+    await expect(eyeBtn).toHaveText('Manter oculto');
+
+    // Clicar grava hideTitle=true e muda ambos os textos de forma coerente
+    await eyeBtn.click();
+    await expect(eyeBtn).toHaveAttribute(
+      'aria-label',
+      'Título oculto pelo Modo Discreto (desativar ocultação individual)'
+    );
+    await expect(eyeBtn).toHaveText('Liberar');
+
+    // Clicar novamente remove a ocultação individual
+    await eyeBtn.click();
+    await expect(eyeBtn).toHaveAttribute(
+      'aria-label',
+      'Título oculto pelo Modo Discreto (manter oculto individualmente)'
+    );
+    await expect(eyeBtn).toHaveText('Manter oculto');
+  });
 });
