@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Capacitor } from '@capacitor/core';
-import { X, Eye, EyeOff, Minus, Plus, ImagePlus, Trash2, Loader2, AlertCircle } from 'lucide-react';
+import { X, Eye, EyeOff, Minus, Plus, ImagePlus, Trash2, Loader2, AlertCircle, ChevronDown } from 'lucide-react';
 import { HabitCover } from './HabitCover';
 import { CoverFramer } from './CoverFramer';
 import { Switch } from './settingsControls';
@@ -105,6 +105,7 @@ export const HabitModal: React.FC<HabitModalProps> = ({
   // Dias fixos ou meta semanal (o hábito semanal aparece todos os dias)
   const [scheduleMode, setScheduleMode] = useState<'days' | 'weekly'>('days');
   const [weeklyTarget, setWeeklyTarget] = useState(3);
+  const [moreOptionsOpen, setMoreOptionsOpen] = useState(false);
 
   useEffect(() => {
     coverJob.current += 1;
@@ -163,6 +164,14 @@ export const HabitModal: React.FC<HabitModalProps> = ({
       setFrequency(initialHabit.frequency || [0, 1, 2, 3, 4, 5, 6]);
       setScheduleMode(hasWeeklyTarget(initialHabit) ? 'weekly' : 'days');
       setWeeklyTarget(normalizeWeeklyTarget(initialHabit.weeklyTarget) ?? 3);
+      setMoreOptionsOpen(
+        Boolean(
+          initialHabit.cover ||
+          initialHabit.description?.trim() ||
+          hasSavedReminder ||
+          (goal && initialKind !== 'avoid')
+        )
+      );
     } else {
       setTitle('');
       setCategory('Saúde');
@@ -186,6 +195,7 @@ export const HabitModal: React.FC<HabitModalProps> = ({
       setFrequency([0, 1, 2, 3, 4, 5, 6]);
       setScheduleMode('days');
       setWeeklyTarget(3);
+      setMoreOptionsOpen(false);
     }
   }, [initialHabit, isOpen]);
 
@@ -379,30 +389,30 @@ export const HabitModal: React.FC<HabitModalProps> = ({
   const selectedPattern = cover?.type === 'pattern' ? cover.pattern : null;
 
   return (
-    <ModalShell labelledBy="habit-modal-title" onClose={onClose} widthClass="sm:max-w-lg">
-      <div className="space-y-5">
-        {/* Topo do Modal */}
-        <div className="flex items-center justify-between pb-3 border-b border-zinc-200/80 dark:border-zinc-800">
-          <div>
-            <h3 id="habit-modal-title" className="text-base font-semibold tracking-tight">
-              {initialHabit ? 'Editar Hábito' : 'Novo Hábito'}
-            </h3>
-            <p className="text-xs text-zinc-600 dark:text-zinc-400">
-              Configure sua rotina com estética minimalista
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Fechar"
-            className="w-11 h-11 -mr-2 flex items-center justify-center rounded-xl opacity-60 hover:opacity-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
-          >
-            <X className="w-4 h-4" />
-          </button>
+    <ModalShell labelledBy="habit-modal-title" onClose={onClose} widthClass="sm:max-w-lg" scrollLayout="content">
+      {/* Topo fixo */}
+      <div className="shrink-0 flex items-center justify-between px-6 pt-5 pb-3 border-b border-zinc-200/80 dark:border-zinc-800">
+        <div>
+          <h3 id="habit-modal-title" className="text-base font-semibold tracking-tight">
+            {initialHabit ? 'Editar Hábito' : 'Novo Hábito'}
+          </h3>
+          <p className="text-xs text-zinc-600 dark:text-zinc-400">
+            Configure sua rotina com estética minimalista
+          </p>
         </div>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Fechar"
+          className="w-11 h-11 -mr-2 flex items-center justify-center rounded-xl opacity-60 hover:opacity-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
 
-        {/* Formulário */}
-        <form onSubmit={handleSubmit} noValidate className="space-y-4 text-xs">
+      {/* Formulário com corpo rolável e rodapé fixo */}
+      <form onSubmit={handleSubmit} noValidate className="flex flex-col flex-1 min-h-0 text-xs">
+        <div className="flex-1 min-h-0 overflow-y-auto px-6 py-4 space-y-4">
           {/* Tipo: construir ou evitar */}
           <div>
             <span id="habit-kind-label" className="block mb-1.5 font-medium text-zinc-700 dark:text-zinc-300">
@@ -504,148 +514,6 @@ export const HabitModal: React.FC<HabitModalProps> = ({
                 </button>
               ))}
             </div>
-          </div>
-
-          {/* Descrição (opcional) */}
-          <div>
-            <label htmlFor="habit-description" className="block font-medium mb-1.5 text-zinc-700 dark:text-zinc-300">
-              Descrição (opcional)
-            </label>
-            <textarea
-              id="habit-description"
-              rows={2}
-              maxLength={HABIT_DESCRIPTION_MAX}
-              placeholder="Ex: 10 páginas antes de dormir"
-              aria-describedby="habit-description-count"
-              value={description}
-              style={discreet ? ({ WebkitTextSecurity: 'disc' } as React.CSSProperties) : undefined}
-              onChange={(e) => setDescription(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 focus:outline-none focus:ring-1 focus:ring-zinc-950 dark:focus:ring-zinc-50 text-xs resize-none"
-            />
-            <p
-              id="habit-description-count"
-              aria-live="polite"
-              className="mt-1 text-right text-[11px] font-mono tabular-nums text-zinc-600 dark:text-zinc-400"
-            >
-              {description.length}/{HABIT_DESCRIPTION_MAX}
-            </p>
-          </div>
-
-          {/* Capa */}
-          <div className="space-y-2">
-            <span id="habit-cover-label" className="block font-medium text-zinc-700 dark:text-zinc-300">
-              Capa (opcional)
-            </span>
-            {cover?.type === 'image' ? (
-              <CoverFramer cover={cover} onChange={setCover} busy={coverBusy} />
-            ) : (
-              <div className="relative rounded-xl border border-zinc-200 dark:border-zinc-800 overflow-hidden bg-zinc-100 dark:bg-zinc-900">
-                <HabitCover cover={cover} className="w-full">
-                  {!cover && (
-                    <span className="absolute inset-0 flex items-center justify-center text-[11px] font-mono text-zinc-600 dark:text-zinc-400">
-                      Sem capa
-                    </span>
-                  )}
-                </HabitCover>
-                {coverBusy && (
-                  <div className="absolute inset-0 flex items-center justify-center gap-2 bg-zinc-950/60 text-zinc-50 text-[11px] font-mono">
-                    <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-                    Processando imagem...
-                  </div>
-                )}
-              </div>
-            )}
-
-            <div
-              role="radiogroup"
-              aria-labelledby="habit-cover-label"
-              className="grid grid-cols-5 gap-1.5"
-            >
-              {COVER_PATTERNS.map((p) => {
-                const selected = selectedPattern === p.id;
-                return (
-                  <button
-                    type="button"
-                    key={p.id}
-                    role="radio"
-                    aria-checked={selected}
-                    aria-label={p.label}
-                    title={p.label}
-                    onClick={() => pickPattern(p.id)}
-                    className={`min-h-[44px] rounded-xl border p-0.5 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950 dark:focus-visible:ring-zinc-50 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-zinc-950 ${
-                      selected
-                        ? 'border-zinc-950 dark:border-zinc-50 ring-1 ring-zinc-950 dark:ring-zinc-50'
-                        : 'border-zinc-200 dark:border-zinc-800 hover:border-zinc-400'
-                    }`}
-                  >
-                    <HabitCover
-                      cover={{ type: 'pattern', pattern: p.id, tone: coverTone }}
-                      aspectRatio={1}
-                      scale={0.5}
-                      className="w-full rounded-[9px]"
-                    />
-                  </button>
-                );
-              })}
-            </div>
-            {selectedPattern && (
-              <p className="text-[11px] font-mono text-zinc-600 dark:text-zinc-400">{patternLabel(selectedPattern)}</p>
-            )}
-
-            <div role="radiogroup" aria-label="Tom da capa" className="grid grid-cols-3 gap-1.5">
-              {COVER_TONES.map((t) => (
-                <button
-                  type="button"
-                  key={t.id}
-                  role="radio"
-                  aria-checked={coverTone === t.id}
-                  onClick={() => pickTone(t.id)}
-                  className={`min-h-[44px] rounded-xl text-xs font-mono border transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950 dark:focus-visible:ring-zinc-50 ${
-                    coverTone === t.id
-                      ? 'bg-zinc-950 text-zinc-50 border-zinc-950 dark:bg-zinc-50 dark:text-zinc-950 dark:border-zinc-50 font-semibold'
-                      : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400'
-                  }`}
-                >
-                  {t.label}
-                </button>
-              ))}
-            </div>
-
-            <div className="grid grid-cols-2 gap-1.5">
-              <button
-                type="button"
-                disabled={coverBusy}
-                onClick={() => fileInputRef.current?.click()}
-                className="min-h-[44px] flex items-center justify-center gap-2 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 font-medium hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950 dark:focus-visible:ring-zinc-50"
-              >
-                <ImagePlus className="w-4 h-4" aria-hidden="true" />
-                Enviar imagem
-              </button>
-              <button
-                type="button"
-                disabled={!cover || coverBusy}
-                onClick={removeCover}
-                className="min-h-[44px] flex items-center justify-center gap-2 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 font-medium hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-40 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950 dark:focus-visible:ring-zinc-50"
-              >
-                <Trash2 className="w-4 h-4" aria-hidden="true" />
-                Remover capa
-              </button>
-            </div>
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/*"
-              tabIndex={-1}
-              aria-label="Escolher imagem de capa"
-              onChange={handleFile}
-              className="sr-only"
-            />
-            <p className="text-[11px] text-zinc-600 dark:text-zinc-400 leading-relaxed">
-              A imagem é reduzida e fica salva no aparelho e na sua conta, junto com o hábito.
-            </p>
-            <p role="alert" aria-live="polite" className="text-[11px] font-medium text-zinc-900 dark:text-zinc-100 empty:hidden">
-              {coverError}
-            </p>
           </div>
 
           {/* Seletor de Ícones (16 ícones minimalistas) */}
@@ -1011,6 +879,172 @@ export const HabitModal: React.FC<HabitModalProps> = ({
               )}
             </div>
 
+            </>
+          )}
+
+          {/* Mais opções: descrição, capa, lembrete e meta com Pomo */}
+          <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/40 dark:bg-zinc-900/20 overflow-hidden">
+            <button
+              type="button"
+              aria-expanded={moreOptionsOpen}
+              aria-controls="habit-more-options"
+              onClick={() => setMoreOptionsOpen((open) => !open)}
+              className="w-full min-h-[44px] px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs font-medium text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100/70 dark:hover:bg-zinc-800/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-zinc-950 dark:focus-visible:ring-zinc-50"
+            >
+              <span>Mais opções</span>
+              <ChevronDown
+                className={`w-4 h-4 text-zinc-500 transition-transform ${moreOptionsOpen ? 'rotate-180' : ''}`}
+                aria-hidden="true"
+              />
+            </button>
+
+            {moreOptionsOpen && (
+              <div id="habit-more-options" className="px-3.5 pb-4 pt-3 space-y-4 border-t border-zinc-200/70 dark:border-zinc-800">
+          {/* Descrição (opcional) */}
+          <div>
+            <label htmlFor="habit-description" className="block font-medium mb-1.5 text-zinc-700 dark:text-zinc-300">
+              Descrição (opcional)
+            </label>
+            <textarea
+              id="habit-description"
+              rows={2}
+              maxLength={HABIT_DESCRIPTION_MAX}
+              placeholder="Ex: 10 páginas antes de dormir"
+              aria-describedby="habit-description-count"
+              value={description}
+              style={discreet ? ({ WebkitTextSecurity: 'disc' } as React.CSSProperties) : undefined}
+              onChange={(e) => setDescription(e.target.value)}
+              className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 focus:outline-none focus:ring-1 focus:ring-zinc-950 dark:focus:ring-zinc-50 text-xs resize-none"
+            />
+            <p
+              id="habit-description-count"
+              aria-live="polite"
+              className="mt-1 text-right text-[11px] font-mono tabular-nums text-zinc-600 dark:text-zinc-400"
+            >
+              {description.length}/{HABIT_DESCRIPTION_MAX}
+            </p>
+          </div>
+
+          {/* Capa */}
+          <div className="space-y-2">
+            <span id="habit-cover-label" className="block font-medium text-zinc-700 dark:text-zinc-300">
+              Capa (opcional)
+            </span>
+            {cover?.type === 'image' ? (
+              <CoverFramer cover={cover} onChange={setCover} busy={coverBusy} />
+            ) : (
+              <div className="relative rounded-xl border border-zinc-200 dark:border-zinc-800 overflow-hidden bg-zinc-100 dark:bg-zinc-900">
+                <HabitCover cover={cover} className="w-full">
+                  {!cover && (
+                    <span className="absolute inset-0 flex items-center justify-center text-[11px] font-mono text-zinc-600 dark:text-zinc-400">
+                      Sem capa
+                    </span>
+                  )}
+                </HabitCover>
+                {coverBusy && (
+                  <div className="absolute inset-0 flex items-center justify-center gap-2 bg-zinc-950/60 text-zinc-50 text-[11px] font-mono">
+                    <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                    Processando imagem...
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div
+              role="radiogroup"
+              aria-labelledby="habit-cover-label"
+              className="grid grid-cols-5 gap-1.5"
+            >
+              {COVER_PATTERNS.map((p) => {
+                const selected = selectedPattern === p.id;
+                return (
+                  <button
+                    type="button"
+                    key={p.id}
+                    role="radio"
+                    aria-checked={selected}
+                    aria-label={p.label}
+                    title={p.label}
+                    onClick={() => pickPattern(p.id)}
+                    className={`min-h-[44px] rounded-xl border p-0.5 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950 dark:focus-visible:ring-zinc-50 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-zinc-950 ${
+                      selected
+                        ? 'border-zinc-950 dark:border-zinc-50 ring-1 ring-zinc-950 dark:ring-zinc-50'
+                        : 'border-zinc-200 dark:border-zinc-800 hover:border-zinc-400'
+                    }`}
+                  >
+                    <HabitCover
+                      cover={{ type: 'pattern', pattern: p.id, tone: coverTone }}
+                      aspectRatio={1}
+                      scale={0.5}
+                      className="w-full rounded-[9px]"
+                    />
+                  </button>
+                );
+              })}
+            </div>
+            {selectedPattern && (
+              <p className="text-[11px] font-mono text-zinc-600 dark:text-zinc-400">{patternLabel(selectedPattern)}</p>
+            )}
+
+            <div role="radiogroup" aria-label="Tom da capa" className="grid grid-cols-3 gap-1.5">
+              {COVER_TONES.map((t) => (
+                <button
+                  type="button"
+                  key={t.id}
+                  role="radio"
+                  aria-checked={coverTone === t.id}
+                  onClick={() => pickTone(t.id)}
+                  className={`min-h-[44px] rounded-xl text-xs font-mono border transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950 dark:focus-visible:ring-zinc-50 ${
+                    coverTone === t.id
+                      ? 'bg-zinc-950 text-zinc-50 border-zinc-950 dark:bg-zinc-50 dark:text-zinc-950 dark:border-zinc-50 font-semibold'
+                      : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400'
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                disabled={coverBusy}
+                onClick={() => fileInputRef.current?.click()}
+                className="min-h-[44px] flex items-center justify-center gap-2 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 font-medium hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950 dark:focus-visible:ring-zinc-50"
+              >
+                <ImagePlus className="w-4 h-4" aria-hidden="true" />
+                Enviar imagem
+              </button>
+              <button
+                type="button"
+                disabled={!cover || coverBusy}
+                onClick={removeCover}
+                className="min-h-[44px] flex items-center justify-center gap-2 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 font-medium hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-40 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950 dark:focus-visible:ring-zinc-50"
+              >
+                <Trash2 className="w-4 h-4" aria-hidden="true" />
+                Remover capa
+              </button>
+            </div>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              tabIndex={-1}
+              aria-label="Escolher imagem de capa"
+              onChange={handleFile}
+              className="sr-only"
+            />
+            <p className="text-[11px] text-zinc-600 dark:text-zinc-400 leading-relaxed">
+              A imagem é reduzida e fica salva no aparelho e na sua conta, junto com o hábito.
+            </p>
+            <p role="alert" aria-live="polite" className="text-[11px] font-medium text-zinc-900 dark:text-zinc-100 empty:hidden">
+              {coverError}
+            </p>
+          </div>
+
+
+                {kind === 'build' && (
+                  <>
           {/* Lembrete */}
           <div
             className={`p-3 rounded-2xl border space-y-3 transition-colors ${
@@ -1163,27 +1197,32 @@ export const HabitModal: React.FC<HabitModalProps> = ({
             )}
           </div>
 
-            </>
-          )}
 
-          {/* Ações Inferiores */}
-          <div className="flex items-center justify-end gap-2 pt-4 border-t border-zinc-200/80 dark:border-zinc-800">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2.5 rounded-xl font-medium border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
-            >
-              Cancelar
-            </button>
-            <button
-              type="submit"
-              className="px-5 py-2.5 rounded-xl font-medium bg-zinc-950 text-zinc-50 dark:bg-zinc-50 dark:text-zinc-950 hover:bg-zinc-800 dark:hover:bg-zinc-200 transition-colors shadow-xs"
-            >
-              {initialHabit ? 'Salvar Alterações' : 'Criar Hábito'}
-            </button>
+                  </>
+                )}
+              </div>
+            )}
           </div>
-        </form>
-      </div>
+        </div>
+
+
+        {/* Rodapé fixo */}
+        <div className="shrink-0 flex items-center justify-end gap-2 px-6 py-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] border-t border-zinc-200/80 dark:border-zinc-800 bg-white dark:bg-[#121215]">
+          <button
+            type="button"
+            onClick={onClose}
+            className="min-h-[44px] px-4 py-2.5 rounded-xl font-medium border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+          >
+            Cancelar
+          </button>
+          <button
+            type="submit"
+            className="min-h-[44px] px-5 py-2.5 rounded-xl font-medium bg-zinc-950 text-zinc-50 dark:bg-zinc-50 dark:text-zinc-950 hover:bg-zinc-800 dark:hover:bg-zinc-200 transition-colors shadow-xs"
+          >
+            {initialHabit ? 'Salvar Alterações' : 'Criar Hábito'}
+          </button>
+        </div>
+      </form>
     </ModalShell>
   );
 };
