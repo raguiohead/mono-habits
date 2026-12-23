@@ -6,7 +6,7 @@ import { sanitizeSlips } from './avoid';
 import { sanitizeLockConfig, type LockConfig } from './lock';
 import { sanitizeGraces } from './graces';
 import { DEFAULT_DURATIONS, clampMinutes, type PomoDurations } from './pomo';
-import { DEFAULT_SETTINGS, sanitizeSettings, type AppSettings } from './settings';
+import { DEFAULT_SETTINGS, sanitizeSettings, type AppSettings, type ThemePref } from './settings';
 import { withSanitizedCover } from './covers';
 import { withSanitizedReminderTime } from './habitReminders';
 import { pruneDismissals, type GoalDismissals } from './pomoGoals';
@@ -83,13 +83,29 @@ export const DEFAULT_HABITS: Habit[] = [
   }
 ];
 
-export function getStoredTheme(): boolean {
+export function getStoredThemePref(): ThemePref {
   try {
     const val = localStorage.getItem(THEME_STORAGE_KEY);
-    if (val !== null) {
-      return val === 'dark';
-    }
-    // Preferência do sistema
+    if (val === 'dark' || val === 'light' || val === 'system') return val;
+    return 'system';
+  } catch {
+    return 'system';
+  }
+}
+
+export function setStoredThemePref(pref: ThemePref): void {
+  try {
+    localStorage.setItem(THEME_STORAGE_KEY, pref);
+  } catch (e) {
+    console.warn('Falha ao salvar tema no localStorage', e);
+  }
+}
+
+export function getStoredTheme(): boolean {
+  try {
+    const pref = getStoredThemePref();
+    if (pref === 'dark') return true;
+    if (pref === 'light') return false;
     return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
   } catch {
     return true; // Padrão dark mode
@@ -97,11 +113,7 @@ export function getStoredTheme(): boolean {
 }
 
 export function setStoredTheme(isDark: boolean): void {
-  try {
-    localStorage.setItem(THEME_STORAGE_KEY, isDark ? 'dark' : 'light');
-  } catch (e) {
-    console.warn('Falha ao salvar tema no localStorage', e);
-  }
+  setStoredThemePref(isDark ? 'dark' : 'light');
 }
 
 export function loadLocalHabits(): Habit[] {

@@ -5,6 +5,7 @@ import { isDueOn } from './weekly';
 import { buildWeeklySummary } from './weeklySummary';
 
 export type TextSize = 'normal' | 'large' | 'xlarge';
+export type ThemePref = 'light' | 'dark' | 'system';
 export type FocusLayout = 'list' | 'bento' | 'gallery';
 export const FOCUS_LAYOUTS: readonly FocusLayout[] = ['list', 'bento', 'gallery'];
 export type FocusView = 'list' | 'day';
@@ -113,6 +114,31 @@ export function sanitizeSettings(raw: unknown): AppSettings {
     vibration: bool(p.vibration, d.vibration),
     ...(googleTasks ? { googleTasks } : {})
   };
+}
+
+/** Resolve se o tema efetivo deve ser escuro dada a preferência do usuário e do sistema. */
+export function resolveIsDark(pref: ThemePref, systemPrefersDark: boolean): boolean {
+  if (pref === 'dark') return true;
+  if (pref === 'light') return false;
+  return systemPrefersDark;
+}
+
+/** Resume o estado real das integrações para a linha em Configurações. */
+export function formatIntegrationsSummary(opts: {
+  googleTasksConnected: boolean;
+  googleCalendarConnected: boolean;
+}): string {
+  const { googleTasksConnected, googleCalendarConnected } = opts;
+  if (googleTasksConnected && googleCalendarConnected) {
+    return 'Google Tasks e Agenda conectados';
+  }
+  if (googleTasksConnected) {
+    return 'Google Tasks conectado · Agenda desligada';
+  }
+  if (googleCalendarConnected) {
+    return 'Google Tasks desligado · Agenda conectada';
+  }
+  return 'Nenhuma integração ativa';
 }
 
 /**

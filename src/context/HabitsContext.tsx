@@ -17,6 +17,7 @@ import {
 } from '@/lib/amountGoals';
 import { buildHabitRecord } from '@/lib/habitRecord';
 import { toDateKey, addDays } from '@/lib/dateUtils';
+import { resolveIsDark, type ThemePref } from '@/lib/settings';
 import {
   DEFAULT_HABITS,
   loadLocalHabits,
@@ -25,8 +26,8 @@ import {
   saveLocalLogs,
   loadLocalProgress,
   saveLocalProgress,
-  getStoredTheme,
-  setStoredTheme,
+  getStoredThemePref,
+  setStoredThemePref,
   loadLocalPomoSessions,
   saveLocalPomoSessions,
   clearLocalAccountData,
@@ -79,6 +80,8 @@ export interface ToastAction {
 interface HabitsContextType {
   // Tema
   darkMode: boolean;
+  themePref: ThemePref;
+  setThemePref: (pref: ThemePref) => void;
   toggleDarkMode: () => void;
 
   // Autenticação & Nuvem
@@ -151,7 +154,15 @@ export const HabitsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const { settings, discreet } = useSettings();
   const discreetRef = useRef(discreet);
   discreetRef.current = discreet;
-  const [darkMode, setDarkMode] = useState<boolean>(() => getStoredTheme());
+  const [themePref, setThemePrefState] = useState<ThemePref>(() => getStoredThemePref());
+  const [systemPrefersDark, setSystemPrefersDark] = useState<boolean>(() => {
+    try {
+      return window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)').matches : true;
+    } catch {
+      return true;
+    }
+  });
+  const darkMode = resolveIsDark(themePref, systemPrefersDark);
   const [user, setUser] = useState<User | null>(null);
   const [authLoading, setAuthLoading] = useState<boolean>(true);
   const [syncState, setSyncState] = useState<SyncStatus>(isFirebaseConfigured ? 'connecting' : 'offline');
@@ -212,19 +223,28 @@ export const HabitsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }, action ? 6000 : 3200);
   }, []);
 
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const onChange = (e: MediaQueryListEvent) => setSystemPrefersDark(e.matches);
+    mq.addEventListener?.('change', onChange);
+    return () => mq.removeEventListener?.('change', onChange);
+  }, []);
+
+  const setThemePref = useCallback((pref: ThemePref) => {
+    setStoredThemePref(pref);
+    setThemePrefState(pref);
+  }, []);
+
   // Alternar Dark Mode e sincronizar com DOM e localStorage
   const toggleDarkMode = useCallback(() => {
-    setDarkMode((prev) => {
-      const next = !prev;
-      setStoredTheme(next);
-      if (next) {
-        document.documentElement.classList.add('dark');
-      } else {
-        document.documentElement.classList.remove('dark');
-      }
+    setThemePrefState((prev) => {
+      const currentlyDark = resolveIsDark(prev, systemPrefersDark);
+      const next: ThemePref = currentlyDark ? 'light' : 'dark';
+      setStoredThemePref(next);
       return next;
     });
-  }, []);
+  }, [systemPrefersDark]);
 
   useEffect(() => {
     if (darkMode) {
@@ -1300,6 +1320,8 @@ export const HabitsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     <HabitsContext.Provider
       value={{
         darkMode,
+        themePref,
+        setThemePref,
         toggleDarkMode,
         user,
         authLoading,
