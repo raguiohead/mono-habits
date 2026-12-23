@@ -7,7 +7,7 @@ import { useDiscreet } from '@/context/SettingsContext';
 import { HabitIcon } from './HabitIcon';
 import { toDateKey } from '@/lib/dateUtils';
 import { canSlipOn, isAvoid, type AvoidDayStatus } from '@/lib/avoid';
-import { amountLabel, defaultStep, getProgress, normalizeAmountGoal } from '@/lib/amountGoals';
+import { amountLabel, getAmountStep, getProgress, normalizeAmountGoal } from '@/lib/amountGoals';
 import { HIDDEN_TITLE } from '@/lib/discreet';
 import { PERIOD_LABEL } from '@/lib/periods';
 import {
@@ -507,7 +507,7 @@ export const DayTimeline: React.FC<DayTimelineProps> = ({
                     amountGoal && item.habit
                       ? getProgress(progress, selectedDateKey, item.habit.id) || (item.done ? amountGoal.target : 0)
                       : 0;
-                  const amountStepVal = amountGoal ? amountGoal.step ?? defaultStep(amountGoal) : 1;
+                  const amountStepVal = amountGoal ? getAmountStep(amountGoal) : 1;
                   const amountText =
                     amountGoal && item.habit
                       ? amountLabel({ amountGoal }, amountVal, item.hidden)
