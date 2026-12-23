@@ -181,32 +181,34 @@ export const TaskRow: React.FC<TaskRowProps> = ({
               aria-label={`Ações para ${displayTitle}`}
               className="absolute right-0 bottom-full mb-1 z-30 min-w-[180px] p-1 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#121215] shadow-xl space-y-0.5"
             >
-              <button
-                type="button"
-                role="menuitem"
-                disabled={!canMoveUp}
-                onClick={() => {
-                  setMenuOpen(false);
-                  onMoveUp();
-                }}
-                className="w-full min-h-[44px] px-3 rounded-xl flex items-center gap-2.5 text-xs font-medium text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-35 disabled:pointer-events-none transition-colors"
-              >
-                <ArrowUp className="w-4 h-4" aria-hidden="true" />
-                <span>Mover para cima</span>
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                disabled={!canMoveDown}
-                onClick={() => {
-                  setMenuOpen(false);
-                  onMoveDown();
-                }}
-                className="w-full min-h-[44px] px-3 rounded-xl flex items-center gap-2.5 text-xs font-medium text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-35 disabled:pointer-events-none transition-colors"
-              >
-                <ArrowDown className="w-4 h-4" aria-hidden="true" />
-                <span>Mover para baixo</span>
-              </button>
+              {canMoveUp && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onMoveUp();
+                  }}
+                  className="w-full min-h-[44px] px-3 rounded-xl flex items-center gap-2.5 text-xs font-medium text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+                >
+                  <ArrowUp className="w-4 h-4" aria-hidden="true" />
+                  <span>Mover para cima</span>
+                </button>
+              )}
+              {canMoveDown && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onMoveDown();
+                  }}
+                  className="w-full min-h-[44px] px-3 rounded-xl flex items-center gap-2.5 text-xs font-medium text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+                >
+                  <ArrowDown className="w-4 h-4" aria-hidden="true" />
+                  <span>Mover para baixo</span>
+                </button>
+              )}
               <button
                 type="button"
                 role="menuitem"
@@ -223,26 +225,28 @@ export const TaskRow: React.FC<TaskRowProps> = ({
           )}
         </div>
 
-        {/* Ações desktop (>= 640px): Reordenar, Editar, Excluir */}
+        {/* Ações desktop (>= 640px): Reordenar (só quando há destino), Editar, Excluir */}
         <div className="hidden sm:flex items-center gap-1 text-zinc-500 dark:text-zinc-400">
-          <button
-            type="button"
-            onClick={onMoveUp}
-            disabled={!canMoveUp}
-            aria-label="Mover tarefa para cima"
-            className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-20 transition-colors"
-          >
-            <ArrowUp className="w-3.5 h-3.5" aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            onClick={onMoveDown}
-            disabled={!canMoveDown}
-            aria-label="Mover tarefa para baixo"
-            className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-20 transition-colors"
-          >
-            <ArrowDown className="w-3.5 h-3.5" aria-hidden="true" />
-          </button>
+          {canMoveUp && (
+            <button
+              type="button"
+              onClick={onMoveUp}
+              aria-label="Mover tarefa para cima"
+              className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+            >
+              <ArrowUp className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
+          )}
+          {canMoveDown && (
+            <button
+              type="button"
+              onClick={onMoveDown}
+              aria-label="Mover tarefa para baixo"
+              className="w-8 h-8 rounded-lg flex items-center justify-center hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+            >
+              <ArrowDown className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
+          )}
           <button
             type="button"
             onClick={onEdit}
