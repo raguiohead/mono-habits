@@ -44,7 +44,7 @@ const env = import.meta.env;
 export const appId = env.VITE_APP_ID || 'mono-habit-tracker';
 
 /** Subcoleções usadas pelo app sob `/artifacts/{appId}/users/{uid}` */
-export const USER_COLLECTIONS = ['habits', 'logs', 'progress', 'graces', 'slips', 'pomoSessions', 'tasks', 'prefs'] as const;
+export const USER_COLLECTIONS = ['habits', 'logs', 'progress', 'graces', 'slips', 'pomoSessions', 'tasks', 'goals', 'prefs'] as const;
 
 /** Bancos IndexedDB do Firebase Auth/SDK e da fila do Service Worker a apagar na limpeza do aparelho */
 export const APP_INDEXED_DB_NAMES = [

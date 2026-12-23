@@ -71,6 +71,23 @@ rules_version = '2';
 // 6. Subcoleção: prefs/{prefId} ('googleTasks' ou 'calendar')
 //    - googleTasks: { listId: 1..100, listTitle: 1..100, updatedAt: >= 0 }
 //    - calendar: { calendarIds: list (<= 20 itens), updatedAt: >= 0 }
+//
+// 7. Subcoleção: goals/{goalId}
+//    - id: string (obrigatório, == goalId, 1..100)
+//    - title: string (obrigatório, 1..120)
+//    - note: string (opcional, <= 280)
+//    - habitId: string (opcional, 1..100)
+//    - kind: 'manual' | 'habit-days' | 'habit-amount' | 'intention' (obrigatório)
+//    - target: number (opcional, 1..100000)
+//    - unit: string (opcional, 1..12)
+//    - cadence: 'total' | 'week' (opcional)
+//    - current: number (opcional, 0..1000000)
+//    - startDate: string YYYY-MM-DD (obrigatório, <= endDate)
+//    - endDate: string YYYY-MM-DD (obrigatório, >= startDate)
+//    - createdAt: number (obrigatório, >= 0)
+//    - updatedAt: number (obrigatório, >= 0)
+//    - archived: bool (opcional)
+//    - doneAt: number (opcional, >= 0)
 // ===============================================================
 
 service cloud.firestore {
@@ -353,6 +370,50 @@ service cloud.firestore {
         data.updatedAt >= 0;
     }
 
+    function isValidGoal(goalId, data) {
+      return goalId.size() >= 1 &&
+        goalId.size() <= 100 &&
+        data.keys().hasOnly([
+          'id',
+          'title',
+          'note',
+          'habitId',
+          'kind',
+          'target',
+          'unit',
+          'cadence',
+          'current',
+          'startDate',
+          'endDate',
+          'createdAt',
+          'updatedAt',
+          'archived',
+          'doneAt'
+        ]) &&
+        data.keys().hasAll(['id', 'title', 'kind', 'startDate', 'endDate', 'createdAt', 'updatedAt']) &&
+        data.id is string &&
+        data.id == goalId &&
+        data.title is string &&
+        data.title.size() >= 1 &&
+        data.title.size() <= 120 &&
+        (!('note' in data) || (data.note is string && data.note.size() <= 280)) &&
+        (!('habitId' in data) || (data.habitId is string && data.habitId.size() >= 1 && data.habitId.size() <= 100)) &&
+        data.kind in ['manual', 'habit-days', 'habit-amount', 'intention'] &&
+        (!('target' in data) || (data.target is number && data.target >= 1 && data.target <= 100000)) &&
+        (!('unit' in data) || (data.unit is string && data.unit.size() >= 1 && data.unit.size() <= 12)) &&
+        (!('cadence' in data) || data.cadence in ['total', 'week']) &&
+        (!('current' in data) || (data.current is number && data.current >= 0 && data.current <= 1000000)) &&
+        isDateKey(data.startDate) &&
+        isDateKey(data.endDate) &&
+        data.startDate <= data.endDate &&
+        data.createdAt is number &&
+        data.createdAt >= 0 &&
+        data.updatedAt is number &&
+        data.updatedAt >= 0 &&
+        (!('archived' in data) || data.archived is bool) &&
+        (!('doneAt' in data) || (data.doneAt is number && data.doneAt >= 0));
+    }
+
     match /artifacts/mono-habit-tracker/users/{userId} {
       allow read, delete: if isOwner(userId);
       allow create, update: if false;
@@ -395,6 +456,14 @@ service cloud.firestore {
         allow create: if isOwner(userId) && isValidTask(taskId, request.resource.data);
         allow update: if isOwner(userId) &&
                          isValidTask(taskId, request.resource.data) &&
+                         request.resource.data.createdAt == resource.data.createdAt;
+      }
+
+      match /goals/{goalId} {
+        allow read, delete: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidGoal(goalId, request.resource.data);
+        allow update: if isOwner(userId) &&
+                         isValidGoal(goalId, request.resource.data) &&
                          request.resource.data.createdAt == resource.data.createdAt;
       }
 

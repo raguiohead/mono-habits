@@ -1160,4 +1160,115 @@ describe('A2 — Regras de Segurança do Firestore (firestore.rules)', () => {
     await assertFails(setDoc(calRef, { calendarIds: 'primary', updatedAt: 1000 }));
     await assertFails(setDoc(calRef, { calendarIds: ['primary'], updatedAt: -1 }));
   });
+
+  it('valida CRUD, limites e isolamento da subcoleção goals/{goalId}', async () => {
+    const ownerDb = testEnv.authenticatedContext(OWNER_UID).firestore();
+    const otherDb = testEnv.authenticatedContext(OTHER_UID).firestore();
+    const unauthDb = testEnv.unauthenticatedContext().firestore();
+
+    const goalRef = doc(ownerDb, subDocPath(OWNER_UID, 'goals', 'goal-1'));
+    const validGoal = {
+      id: 'goal-1',
+      title: '12 livros no ano',
+      note: 'Um por mês',
+      habitId: 'habit-1',
+      kind: 'manual',
+      target: 12,
+      unit: 'livros',
+      current: 2,
+      startDate: '2026-01-01',
+      endDate: '2026-12-31',
+      createdAt: 1000,
+      updatedAt: 2000
+    };
+
+    // Create, read, update válidos
+    await assertSucceeds(setDoc(goalRef, validGoal));
+    await assertSucceeds(getDoc(goalRef));
+    await assertSucceeds(
+      setDoc(goalRef, { ...validGoal, current: 3, updatedAt: 3000 })
+    );
+
+    // Update alterando createdAt -> falha
+    await assertFails(
+      setDoc(goalRef, { ...validGoal, createdAt: 999, updatedAt: 4000 })
+    );
+
+    // Meta automática e intenção válidas
+    await assertSucceeds(
+      setDoc(doc(ownerDb, subDocPath(OWNER_UID, 'goals', 'goal-auto')), {
+        id: 'goal-auto',
+        title: '150 min por semana',
+        habitId: 'habit-ex',
+        kind: 'habit-amount',
+        target: 150,
+        cadence: 'week',
+        startDate: '2026-01-01',
+        endDate: '2026-12-31',
+        createdAt: 1000,
+        updatedAt: 1000
+      })
+    );
+    await assertSucceeds(
+      setDoc(doc(ownerDb, subDocPath(OWNER_UID, 'goals', 'goal-int')), {
+        id: 'goal-int',
+        title: 'Preferir alimentos in natura',
+        kind: 'intention',
+        startDate: '2026-01-01',
+        endDate: '2026-12-31',
+        createdAt: 1000,
+        updatedAt: 1000
+      })
+    );
+
+    // Outro usuário e não autenticado -> falha
+    const otherRef = doc(otherDb, subDocPath(OWNER_UID, 'goals', 'goal-1'));
+    const unauthRef = doc(unauthDb, subDocPath(OWNER_UID, 'goals', 'goal-1'));
+    await assertFails(getDoc(otherRef));
+    await assertFails(getDoc(unauthRef));
+    await assertFails(setDoc(otherRef, validGoal));
+    await assertFails(deleteDoc(otherRef));
+    await assertFails(deleteDoc(unauthRef));
+
+    // Delete pelo dono -> ok
+    await assertSucceeds(deleteDoc(goalRef));
+
+    // Campos inválidos / limites / hasOnly
+    await assertFails(
+      setDoc(doc(ownerDb, subDocPath(OWNER_UID, 'goals', 'goal-extra')), {
+        ...validGoal,
+        id: 'goal-extra',
+        extra: true
+      })
+    );
+    await assertFails(
+      setDoc(doc(ownerDb, subDocPath(OWNER_UID, 'goals', 'goal-dates')), {
+        ...validGoal,
+        id: 'goal-dates',
+        startDate: '2026-12-31',
+        endDate: '2026-01-01'
+      })
+    );
+    await assertFails(
+      setDoc(doc(ownerDb, subDocPath(OWNER_UID, 'goals', 'goal-kind')), {
+        ...validGoal,
+        id: 'goal-kind',
+        kind: 'invalido'
+      })
+    );
+    await assertFails(
+      setDoc(doc(ownerDb, subDocPath(OWNER_UID, 'goals', 'goal-target')), {
+        ...validGoal,
+        id: 'goal-target',
+        target: 100001
+      })
+    );
+    await assertFails(
+      setDoc(doc(ownerDb, subDocPath(OWNER_UID, 'goals', 'goal-unit')), {
+        ...validGoal,
+        id: 'goal-unit',
+        unit: 'u'.repeat(13)
+      })
+    );
+  });
 });
