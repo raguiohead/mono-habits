@@ -26,6 +26,7 @@ export const USER_COLLECTIONS = [
   'slips',
   'pomoSessions',
   'tasks',
+  'goals',
   'prefs'
 ] as const;
 
