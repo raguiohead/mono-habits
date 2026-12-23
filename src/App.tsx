@@ -1,5 +1,6 @@
 import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { HabitsProvider, useHabits } from '@/context/HabitsContext';
+import { GoalsProvider, useGoals } from '@/context/GoalsContext';
 import { TasksProvider } from '@/context/TasksContext';
 import { CalendarProvider } from '@/context/CalendarContext';
 import { PomoProvider } from '@/context/PomoContext';
@@ -21,6 +22,7 @@ import { logUsage } from '@/lib/usageClient';
 import { CompletionQueueSync } from '@/components/CompletionQueueSync';
 import { HomeWidgetSync } from '@/components/HomeWidgetSync';
 import { DeleteConfirmModal } from '@/components/DeleteConfirmModal';
+import { DeleteGoalModal } from '@/components/DeleteGoalModal';
 import { HabitDetailModal } from '@/components/HabitDetailModal';
 import { BottomNav } from '@/components/BottomNav';
 import { CreateChoiceModal, type CreateSheetMode } from '@/components/CreateChoiceModal';
@@ -36,12 +38,14 @@ import {
 import { modalStack } from '@/lib/modalStack';
 import { mountAndroidBackButton } from '@/lib/androidBackButton';
 import { type Habit } from '@/types/habit';
+import { type Goal } from '@/types/goal';
 
 // Telas e modais carregados sob demanda: a primeira abertura baixa só o Foco
 const ConsistencyView = lazy(() => import('@/components/ConsistencyView').then((m) => ({ default: m.ConsistencyView })));
 const PomoView = lazy(() => import('@/components/PomoView').then((m) => ({ default: m.PomoView })));
 const ManageHabits = lazy(() => import('@/components/ManageHabits').then((m) => ({ default: m.ManageHabits })));
 const HabitModal = lazy(() => import('@/components/HabitModal').then((m) => ({ default: m.HabitModal })));
+const GoalModal = lazy(() => import('@/components/GoalModal').then((m) => ({ default: m.GoalModal })));
 const SettingsModal = lazy(() => import('@/components/SettingsModal').then((m) => ({ default: m.SettingsModal })));
 
 const MainContent: React.FC = () => {
@@ -51,9 +55,14 @@ const MainContent: React.FC = () => {
     deleteHabit,
     initialLoaded
   } = useHabits();
+  const { deleteGoal, detachHabit } = useGoals();
 
   // Estados dos modais
   const [isHabitModalOpen, setIsHabitModalOpen] = useState(false);
+  const [isGoalModalOpen, setIsGoalModalOpen] = useState(false);
+  const [editingGoal, setEditingGoal] = useState<Goal | null>(null);
+  const [goalInitialHabitId, setGoalInitialHabitId] = useState<string | null>(null);
+  const [goalToDelete, setGoalToDelete] = useState<Goal | null>(null);
   const [createSheetMode, setCreateSheetMode] = useState<CreateSheetMode | null>(null);
   const [pendingShortcutCapture, setPendingShortcutCapture] = useState(() => consumeUrlQuickCapture());
   // Estatística anônima (só com consentimento): qual aba foi aberta
@@ -136,11 +145,34 @@ const MainContent: React.FC = () => {
     setHabitToDelete(habit);
   };
 
+  const handleOpenCreateGoal = (habitId?: string) => {
+    setDetailHabitId(null);
+    setEditingGoal(null);
+    setGoalInitialHabitId(habitId ?? null);
+    setIsGoalModalOpen(true);
+  };
+
+  const handleOpenEditGoal = (goal: Goal) => {
+    setDetailHabitId(null);
+    setEditingGoal(goal);
+    setGoalInitialHabitId(null);
+    setIsGoalModalOpen(true);
+  };
+
+  const executeDeleteGoal = async () => {
+    if (goalToDelete) {
+      await deleteGoal(goalToDelete.id);
+      setGoalToDelete(null);
+    }
+  };
+
   const isDesktop = useMediaQuery(DESKTOP_MEDIA_QUERY);
 
   const executeDelete = async () => {
     if (habitToDelete) {
-      await deleteHabit(habitToDelete.id);
+      const id = habitToDelete.id;
+      await deleteHabit(id);
+      await detachHabit(id);
       setHabitToDelete(null);
     }
   };
@@ -180,6 +212,9 @@ const MainContent: React.FC = () => {
                   onOpenEditModal={handleOpenEditModal}
                   onOpenHabitDetail={handleOpenHabitDetail}
                   onConfirmDelete={handleConfirmDelete}
+                  onOpenCreateGoal={() => handleOpenCreateGoal()}
+                  onOpenEditGoal={handleOpenEditGoal}
+                  onConfirmDeleteGoal={setGoalToDelete}
                 />
               )}
             </Suspense>
@@ -219,6 +254,14 @@ const MainContent: React.FC = () => {
             initialHabit={editingHabit}
           />
         )}
+        {isGoalModalOpen && (
+          <GoalModal
+            isOpen={isGoalModalOpen}
+            onClose={() => setIsGoalModalOpen(false)}
+            initialGoal={editingGoal}
+            initialHabitId={goalInitialHabitId}
+          />
+        )}
         {isSettingsOpen && <SettingsModal isOpen={isSettingsOpen} onClose={() => setIsSettingsOpen(false)} />}
       </Suspense>
 
@@ -246,12 +289,19 @@ const MainContent: React.FC = () => {
         onClose={() => setDetailHabitId(null)}
         onEdit={handleOpenEditModal}
         onConfirmDelete={handleConfirmDelete}
+        onCreateGoalForHabit={(habitId) => handleOpenCreateGoal(habitId)}
       />
 
       <DeleteConfirmModal
         habit={habitToDelete}
         onClose={() => setHabitToDelete(null)}
         onConfirm={executeDelete}
+      />
+
+      <DeleteGoalModal
+        goal={goalToDelete}
+        onClose={() => setGoalToDelete(null)}
+        onConfirm={executeDeleteGoal}
       />
     </div>
   );
@@ -271,13 +321,15 @@ export default function App() {
       {/* O bloqueio fica acima dos dados: bloqueado, nada sensível é montado */}
       <LockProvider>
         <HabitsProvider>
-          <TasksProvider>
-            <CalendarProvider>
-              <PomoProvider>
-                <MainContent />
-              </PomoProvider>
-            </CalendarProvider>
-          </TasksProvider>
+          <GoalsProvider>
+            <TasksProvider>
+              <CalendarProvider>
+                <PomoProvider>
+                  <MainContent />
+                </PomoProvider>
+              </CalendarProvider>
+            </TasksProvider>
+          </GoalsProvider>
         </HabitsProvider>
       </LockProvider>
     </SettingsProvider>

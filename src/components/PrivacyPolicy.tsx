@@ -54,8 +54,8 @@ export const PrivacyContent: React.FC = () => (
       <ul className="list-disc pl-4 space-y-1">
         <li>
           <strong>Conteúdo que você cria:</strong> nomes, descrições opcionais, imagens de capa (padrões geométricos ou uma foto que você escolher no aparelho, reduzida e guardada dentro do próprio hábito; ela fica no seu aparelho e, se você entrar com a conta Google, na sua conta, sem serviço de armazenamento de arquivos separado), categorias, ícones e frequência dos
-          hábitos, metas diárias com o Pomo, check-ins diários, dias de graça usados, escorregões registrados em hábitos a evitar, sessões do Pomo (com o hábito
-          vinculado, quando houver) e tarefas com estimativa de pomos (título, estimativa, status de conclusão e ordenação). Nomes de hábitos e tarefas podem revelar informações
+          hábitos, metas diárias com o Pomo, metas de longo prazo (título, nota opcional, prazo, tipo e progresso), check-ins diários, dias de graça usados, escorregões registrados em hábitos a evitar, sessões do Pomo (com o hábito
+          vinculado, quando houver) e tarefas com estimativa de pomos (título, estimativa, status de conclusão e ordenação). Nomes de hábitos, metas e tarefas podem revelar informações
           sensíveis (por exemplo, de saúde); evite incluir dados que você não queira armazenar.
         </li>
         <li>
@@ -99,7 +99,7 @@ export const PrivacyContent: React.FC = () => (
         (localStorage e IndexedDB). Sem uma Conta Google conectada, seus hábitos e registros não saem do seu aparelho.
       </p>
       <p>
-        <strong>Na nuvem (opcional):</strong> quando você entra com sua Conta Google, seus hábitos, check-ins,
+        <strong>Na nuvem (opcional):</strong> quando você entra com sua Conta Google, seus hábitos, metas, check-ins,
         dias de graça, escorregões, sessões do Pomo e tarefas são sincronizados com o Google Firebase (Authentication e Cloud
         Firestore), operado pela Google LLC. As regras de segurança restringem a leitura e a escrita exclusivamente à sua conta e validam o formato e o tamanho dos documentos.
       </p>

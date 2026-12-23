@@ -23,6 +23,8 @@ import {
 } from 'lucide-react';
 import { type Habit } from '@/types/habit';
 import { useHabits } from '@/context/HabitsContext';
+import { useGoals } from '@/context/GoalsContext';
+import { computeGoalProgress, formatGoalValue } from '@/lib/goals';
 import { ModalShell } from './ModalShell';
 import { HabitIcon } from './HabitIcon';
 import { HabitCover } from './HabitCover';
@@ -41,6 +43,7 @@ interface HabitDetailModalProps {
   onClose: () => void;
   onEdit: (habit: Habit) => void;
   onConfirmDelete: (habit: Habit) => void;
+  onCreateGoalForHabit?: (habitId: string) => void;
 }
 
 const HabitDetailBody: React.FC<{
@@ -48,14 +51,19 @@ const HabitDetailBody: React.FC<{
   onClose: () => void;
   onEdit: (habit: Habit) => void;
   onConfirmDelete: (habit: Habit) => void;
-}> = ({ habit, onClose, onEdit, onConfirmDelete }) => {
+  onCreateGoalForHabit?: (habitId: string) => void;
+}> = ({ habit, onClose, onEdit, onConfirmDelete, onCreateGoalForHabit }) => {
   const {
+    habits,
     logs,
+    progress: habitProgress,
     slips,
     toggleHabitCompletion,
     toggleHideTitle,
     toggleArchiveHabit
   } = useHabits();
+  const { getGoalsForHabit } = useGoals();
+  const linkedGoals = getGoalsForHabit(habit.id);
 
   const {
     now,
@@ -557,6 +565,59 @@ const HabitDetailBody: React.FC<{
             ))}
           </ul>
         </section>
+
+        {/* Metas ligadas */}
+        <section aria-label="Metas ligadas ao hábito" className="space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-[10px] font-mono uppercase tracking-wider text-zinc-600 dark:text-zinc-400">
+              Metas
+            </h3>
+            {onCreateGoalForHabit && linkedGoals.length === 0 && (
+              <button
+                type="button"
+                onClick={() => onCreateGoalForHabit(habit.id)}
+                className="min-h-[44px] px-2 -mr-2 inline-flex items-center text-xs font-medium underline text-zinc-700 hover:text-zinc-950 dark:text-zinc-300 dark:hover:text-zinc-50 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-950 dark:focus-visible:ring-zinc-50"
+              >
+                Criar meta
+              </button>
+            )}
+          </div>
+          {linkedGoals.length === 0 ? (
+            <p className="text-xs text-zinc-600 dark:text-zinc-400">
+              Nenhuma meta ligada a este hábito.
+            </p>
+          ) : (
+            <ul className="space-y-2">
+              {linkedGoals.map((g) => {
+                const res = computeGoalProgress(g, habits, logs, habitProgress, slips, now);
+                const valText = formatGoalValue(g, res, habit, hidden);
+                return (
+                  <li
+                    key={g.id}
+                    className="p-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900/50 space-y-1.5"
+                  >
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="text-xs font-medium text-zinc-900 dark:text-zinc-100 truncate">
+                        {hidden ? HIDDEN_TITLE : g.title}
+                      </span>
+                      <span className="shrink-0 text-[11px] font-mono tabular-nums text-zinc-600 dark:text-zinc-400">
+                        {valText}
+                      </span>
+                    </div>
+                    {g.kind !== 'intention' && (
+                      <div className="h-1.5 w-full rounded-full bg-zinc-200 dark:bg-zinc-800 overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-zinc-900 dark:bg-zinc-100"
+                          style={{ width: `${res.percent}%` }}
+                        />
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
       </div>
 
       {/* Rodapé fixo: Editar, Ocultar/Mostrar, Arquivar/Restaurar e Excluir sempre visíveis */}
@@ -623,7 +684,8 @@ export const HabitDetailModal: React.FC<HabitDetailModalProps> = ({
   habitId,
   onClose,
   onEdit,
-  onConfirmDelete
+  onConfirmDelete,
+  onCreateGoalForHabit
 }) => {
   const { habits } = useHabits();
   const habit = habitId ? habits.find((h) => h.id === habitId) ?? null : null;
@@ -642,6 +704,7 @@ export const HabitDetailModal: React.FC<HabitDetailModalProps> = ({
       onClose={onClose}
       onEdit={onEdit}
       onConfirmDelete={onConfirmDelete}
+      onCreateGoalForHabit={onCreateGoalForHabit}
     />
   );
 };
