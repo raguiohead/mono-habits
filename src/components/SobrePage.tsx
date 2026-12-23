@@ -1,14 +1,13 @@
 import React from 'react';
 import {
+  GOOGLE_LIMITED_USE_URL,
+  GOOGLE_PERMISSIONS_URL,
   PRIVACY_CONTACT_EMAIL,
   PRIVACY_CONTROLLER_LOCATION,
   PRIVACY_CONTROLLER_NAME
 } from '@/lib/privacy';
 
 export const REPO_URL = 'https://github.com/raguiohead/mono-habits';
-export const GOOGLE_PERMISSIONS_URL = 'https://myaccount.google.com/permissions';
-export const GOOGLE_LIMITED_USE_URL =
-  'https://developers.google.com/terms/api-services-user-data-policy';
 
 /**
  * Página pública /sobre — renderizada em HTML estático no build (sem JavaScript).
@@ -19,21 +18,13 @@ export const SobrePage: React.FC = () => (
     <main className="static-container">
       <header className="static-header">
         <div className="static-brand">
-          <svg
-            width="36"
-            height="36"
-            viewBox="0 0 36 36"
-            fill="none"
-            xmlns="http://www.w3.org/2000/svg"
-            aria-hidden="true"
+          <img
+            src="/icon.svg"
+            alt=""
+            width={36}
+            height={36}
             className="static-logo"
-          >
-            <rect width="36" height="36" rx="8" className="logo-bg" />
-            <rect x="8" y="8" width="9" height="9" rx="2" className="logo-fg" />
-            <rect x="19" y="8" width="9" height="9" rx="2" className="logo-fg-muted" />
-            <rect x="8" y="19" width="9" height="9" rx="2" className="logo-fg-muted" />
-            <rect x="19" y="19" width="9" height="9" rx="2" className="logo-fg" />
-          </svg>
+          />
           <div>
             <h1 className="static-title">MONO // HABITS</h1>
             <p className="static-subtitle">Rastreador diário de hábitos · local-first</p>
@@ -89,8 +80,8 @@ export const SobrePage: React.FC = () => (
           <article className="static-card">
             <h3>Google Tarefas (opcional)</h3>
             <p>
-              Sincroniza suas tarefas pontuais nos dois sentidos (ler, criar, editar e concluir)
-              apenas na lista que você escolher.
+              Lê os nomes das suas listas para você escolher uma e sincroniza suas tarefas pontuais
+              nos dois sentidos (ler, criar, editar, concluir e excluir) apenas na lista escolhida.
             </p>
             <p className="static-mono">
               Escopo: <code>https://www.googleapis.com/auth/tasks</code>
@@ -129,7 +120,8 @@ export const SobrePage: React.FC = () => (
         </p>
         <p>
           Google integrations are strictly optional. When enabled by the user,{' '}
-          <strong>Google Tasks</strong> (<code>tasks</code>) syncs tasks bidirectionally in a single
+          <strong>Google Tasks</strong> (<code>tasks</code>) reads list names so you can pick one
+          and syncs tasks bidirectionally (read, create, edit, complete, and delete) in that single
           user-selected list, and <strong>Google Calendar</strong> (
           <code>calendar.calendarlist.readonly</code> and <code>calendar.events.readonly</code>)
           reads calendars and day events for the Focus timeline without ever modifying them. OAuth

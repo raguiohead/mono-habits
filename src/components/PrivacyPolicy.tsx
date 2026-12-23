@@ -2,6 +2,8 @@ import React, { useEffect } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { getStoredTheme } from '@/lib/storage';
 import {
+  GOOGLE_LIMITED_USE_URL,
+  GOOGLE_PERMISSIONS_URL,
   PRIVACY_CONTACT_EMAIL,
   PRIVACY_CONTROLLER_LOCATION,
   PRIVACY_CONTROLLER_NAME,
@@ -10,16 +12,14 @@ import {
 } from '@/lib/privacy';
 
 export {
+  GOOGLE_LIMITED_USE_URL,
+  GOOGLE_PERMISSIONS_URL,
   PRIVACY_CONTACT_EMAIL,
   PRIVACY_CONTROLLER_LOCATION,
   PRIVACY_CONTROLLER_NAME,
   PRIVACY_POLICY_VERSION,
   PRIVACY_UPDATED_AT
 };
-
-export const GOOGLE_PERMISSIONS_URL = 'https://myaccount.google.com/permissions';
-export const GOOGLE_LIMITED_USE_URL =
-  'https://developers.google.com/terms/api-services-user-data-policy';
 
 const Section: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
   <section className="space-y-2">
@@ -59,7 +59,7 @@ export const PrivacyContent: React.FC = () => (
         <li>
           <strong>Conteúdo que você cria:</strong> nomes, descrições opcionais, imagens de capa (padrões geométricos ou uma foto que você escolher no aparelho, reduzida e guardada dentro do próprio hábito; ela fica no seu aparelho e, se você entrar com a conta Google, na sua conta, sem serviço de armazenamento de arquivos separado), categorias, ícones e frequência dos
           hábitos, metas diárias com o Pomo, metas de longo prazo (título, nota opcional, prazo, tipo, cadência, meta numérica/unidade opcional, progresso e hábito vinculado opcional), check-ins diários, dias de graça usados, escorregões registrados em hábitos a evitar, sessões do Pomo (com o hábito
-          vinculado, quando houver) e tarefas com estimativa de pomos (título, estimativa, status de conclusão e ordenação). Nomes de hábitos, metas e tarefas podem revelar informações
+          vinculado, quando houver) e tarefas com estimativa de pomos (título, notas, prazo, horário, estimativa, status de conclusão e ordenação). Nomes de hábitos, metas e tarefas podem revelar informações
           sensíveis (por exemplo, de saúde); evite incluir dados que você não queira armazenar.
         </li>
         <li>
@@ -77,13 +77,13 @@ export const PrivacyContent: React.FC = () => (
           perfil para identificar sua conta nas configurações e sincronizar seus hábitos na nuvem.
         </li>
         <li>
-          <strong>Google Tasks (opcional, somente se você ativar a sincronização):</strong> se você conectar sua lista do Google Tasks nas Configurações, o app solicita autorização através do escopo <code>https://www.googleapis.com/auth/tasks</code>. Esse acesso é usado exclusivamente para ler, criar, editar e marcar como concluídas as tarefas na lista selecionada por você, mantendo-as sincronizadas com suas tarefas de foco do app. O token de acesso temporário é mantido exclusivamente na memória volátil do dispositivo durante a execução e nunca é salvo no armazenamento local (localStorage) nem no Firestore. Você pode desconectar o Google Tasks a qualquer momento nas configurações.
+          <strong>Google Tasks (opcional, somente se você ativar a sincronização):</strong> se você conectar sua lista do Google Tasks nas Configurações, o app solicita autorização através do escopo <code>https://www.googleapis.com/auth/tasks</code>. Esse acesso é usado exclusivamente para ler os nomes das suas listas (para você escolher uma) e ler, criar, editar, marcar como concluídas e excluir as tarefas na lista selecionada por você, mantendo-as sincronizadas com suas tarefas de foco do app. O token de acesso temporário é mantido exclusivamente na memória volátil do dispositivo durante a execução e nunca é salvo no armazenamento local (localStorage) nem no Firestore. As tarefas sincronizadas (título, notas, prazo, horário, conclusão e IDs da lista/tarefa) e a lista selecionada (ID e nome) ficam salvas neste aparelho e, com a Conta Google conectada, no Firestore da sua conta. Você pode desconectar o Google Tasks a qualquer momento nas configurações.
         </li>
         <li>
           <strong>Google Agenda (opcional, somente se você conectar):</strong> se você conectar o Google Agenda em Configurações &gt; Integrações, o app solicita os escopos somente leitura <code>https://www.googleapis.com/auth/calendar.calendarlist.readonly</code> e <code>https://www.googleapis.com/auth/calendar.events.readonly</code>. Contas conectadas anteriormente com o escopo amplo <code>https://www.googleapis.com/auth/calendar.readonly</code> continuam funcionando como acesso somente leitura equivalente. Eles são usados exclusivamente para listar suas agendas e ler os eventos do dia exibido na linha do tempo do Foco, das agendas que você escolher; o app nunca cria, altera ou apaga eventos. O token de acesso fica apenas na memória do dispositivo. Os eventos do dia de hoje ficam guardados neste aparelho (localStorage) para a linha do tempo abrir mais rápido, e só a lista de agendas escolhidas é sincronizada com a sua conta na nuvem. Os eventos não são enviados ao Firestore. Você pode desconectar a qualquer momento nas configurações.
         </li>
         <li>
-          <strong>Assistente de IA local (MCP, experimental e opcional):</strong> se você instalar manualmente o servidor MCP incluído na pasta <code>mcp/</code> do repositório, ele roda apenas no seu computador, usa a sua própria conta Google e acessa os seus hábitos, tarefas e metas no Firestore seguindo as mesmas regras de segurança do aplicativo. Não há servidor intermediário; o tratamento dos dados que você optar por enviar ao seu assistente de IA segue a política do provedor que você escolher.
+          <strong>Assistente de IA local (MCP, experimental e opcional):</strong> se você instalar manualmente o servidor MCP incluído na pasta <code>mcp/</code> do repositório, ele roda apenas no seu computador, usa a sua própria conta Google e acessa os seus hábitos, tarefas (inclusive as sincronizadas com o Google Tasks) e metas no Firestore seguindo as mesmas regras de segurança do aplicativo. Eventos do Google Agenda não são enviados ao Firestore e não passam pelo MCP. Não há servidor intermediário; o tratamento dos dados que você optar por enviar ao seu assistente de IA segue a política do provedor que você escolher.
         </li>
         <li>
           <strong>Widget de tela inicial (Android, opcional):</strong> se você adicionar o widget, o app guarda no armazenamento privado do aplicativo, neste aparelho, um resumo dos hábitos de hoje e de amanhã (nome, ícone e se foi concluído) para o widget exibir e permitir marcar hábitos sem abrir o app. Com o bloqueio por PIN ou o Modo discreto ligados, nenhum nome é guardado: o widget mostra só o progresso do dia. Esse resumo não sai do aparelho.
@@ -113,6 +113,11 @@ export const PrivacyContent: React.FC = () => (
       <p>
         <strong>Google Tasks e Google Agenda (opcionais):</strong> quando ativados, os dados são
         consultados diretamente entre este dispositivo e as APIs do Google sob sua própria conta.
+        As tarefas sincronizadas (título, notas, prazo, horário, conclusão e IDs da lista/tarefa) e
+        a lista selecionada (ID e nome) ficam neste aparelho e, com a Conta Google conectada, no
+        Firestore da sua conta. Eventos do Google Agenda (somente do dia de hoje) ficam apenas no{' '}
+        <code>localStorage</code> deste aparelho, e apenas os IDs das agendas escolhidas são
+        sincronizados no Firestore.
       </p>
       <p>
         <strong>Fontes:</strong> as fontes Inter e JetBrains Mono são empacotadas localmente junto
@@ -124,26 +129,32 @@ export const PrivacyContent: React.FC = () => (
       <ul className="list-disc pl-4 space-y-1">
         <li>
           <strong>O que é lido e gravado:</strong> na conta Google (login opcional), apenas UID,
-          nome, e-mail e foto de perfil. No Google Tasks (<code>tasks</code>), lemos, criamos,
-          editamos e concluímos tarefas na lista escolhida por você. No Google Agenda (
+          nome, e-mail e foto de perfil. No Google Tasks (<code>tasks</code>), lemos os nomes das
+          suas listas (para você escolher uma) e lemos, criamos, editamos, concluímos e excluímos
+          tarefas na lista selecionada. No Google Agenda (
           <code>calendar.calendarlist.readonly</code> e <code>calendar.events.readonly</code>),
           apenas lemos a lista de agendas e os eventos do dia exibido — nada é gravado ou apagado.
         </li>
         <li>
           <strong>Onde fica:</strong> os tokens de acesso OAuth ficam somente na memória volátil
-          durante o uso (nunca em <code>localStorage</code> nem no Firestore). Eventos do Google
-          Agenda do dia de hoje ficam apenas no <code>localStorage</code> deste aparelho para
-          carregamento rápido, e apenas os IDs das agendas selecionadas são sincronizados na sua
-          conta.
+          durante o uso (nunca em <code>localStorage</code> nem no Firestore). As tarefas
+          sincronizadas com o Google Tasks (título, notas, prazo, horário, conclusão e IDs da
+          lista/tarefa) ficam neste aparelho e, com a Conta Google conectada, no Firestore da sua
+          conta; o ID e o nome da lista escolhida também são salvos no Firestore (
+          <code>prefs/googleTasks</code>). Eventos do Google Agenda do dia de hoje ficam apenas no{' '}
+          <code>localStorage</code> deste aparelho para carregamento rápido, e apenas os IDs das
+          agendas selecionadas são sincronizados na sua conta (<code>prefs/calendar</code>).
         </li>
         <li>
-          <strong>Com quem é compartilhado:</strong> com ninguém. Não vendemos, alugamos nem
-          transferimos dados obtidos de APIs do Google para terceiros, nem os utilizamos para
-          publicidade ou treinamento de modelos de IA.
+          <strong>Com quem é compartilhado:</strong> não vendemos dados nem os usamos para
+          publicidade ou treinamento de modelos de IA. O armazenamento em nuvem (quando você conecta
+          sua Conta Google) é feito no Google Firebase, atuando como operador. Somente se você
+          instalar manualmente o servidor MCP local (<code>mcp/</code>) e pedir, as tarefas
+          guardadas na sua conta (inclusive as vindas do Google Tasks) são entregues ao assistente
+          de IA que você escolheu. Eventos do Google Agenda não passam pelo MCP.
         </li>
         <li>
-          <strong>Como revogar:</strong> desconecte em Configurações &gt; Integrações ou revogue o
-          acesso diretamente em{' '}
+          <strong>Como revogar e apagar os dados:</strong> você pode revogar o acesso diretamente em{' '}
           <a
             href={GOOGLE_PERMISSIONS_URL}
             target="_blank"
@@ -152,7 +163,16 @@ export const PrivacyContent: React.FC = () => (
           >
             myaccount.google.com/permissions
           </a>
-          .
+          . No app, ao <strong>desconectar o Google Tasks</strong>, o token em memória é limpo e a
+          preferência da lista escolhida é removida das configurações locais e do Firestore (
+          <code>prefs/googleTasks</code>), mas as tarefas já sincronizadas e os vínculos locais
+          permanecem no app (apenas para de sincronizar). Ao{' '}
+          <strong>desconectar o Google Agenda</strong>, o token em memória, o cache local de
+          agendas e eventos e a preferência na nuvem (<code>prefs/calendar</code>) são apagados. Ao{' '}
+          <strong>excluir a conta</strong> em Configurações &gt; Dados, todos os dados da sua conta
+          no Firestore (incluindo <code>tasks</code> e <code>prefs</code>) e o usuário no Firebase
+          Auth são excluídos; os dados que estão nos servidores do Google Tasks ou do Google Agenda
+          não são alterados pelo app.
         </li>
       </ul>
       <p>

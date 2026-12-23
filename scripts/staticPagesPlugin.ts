@@ -18,9 +18,6 @@ const STATIC_CSS = `
   --btn-primary-fg: #fafafa;
   --btn-primary-hover: #27272a;
   --btn-hover: #f4f4f5;
-  --logo-bg: #09090b;
-  --logo-fg: #fafafa;
-  --logo-fg-muted: #71717a;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -35,9 +32,6 @@ const STATIC_CSS = `
     --btn-primary-fg: #09090b;
     --btn-primary-hover: #e4e4e7;
     --btn-hover: #27272a;
-    --logo-bg: #fafafa;
-    --logo-fg: #09090b;
-    --logo-fg-muted: #71717a;
   }
 }
 
@@ -104,11 +98,8 @@ html, body {
 
 .static-logo {
   flex-shrink: 0;
+  border-radius: 0.5rem;
 }
-
-.logo-bg { fill: var(--logo-bg); }
-.logo-fg { fill: var(--logo-fg); }
-.logo-fg-muted { fill: var(--logo-fg-muted); }
 
 .static-title {
   margin: 0;
