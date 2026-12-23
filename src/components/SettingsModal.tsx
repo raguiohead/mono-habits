@@ -473,12 +473,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
               />
             </div>
 
-            {Capacitor.isNativePlatform() && !exactAlarmGranted && (
-              <div className="flex items-center justify-between gap-3 py-2 border-t border-zinc-200/70 dark:border-zinc-800/80">
+            {Capacitor.isNativePlatform() && (
+              <div className="flex items-center justify-between gap-3 pt-3 border-t border-zinc-200/70 dark:border-zinc-800/80">
                 <div className="min-w-0">
-                  <p className="text-xs font-medium">Alarmes exatos (Pomo pontual)</p>
-                  <p className="text-[11px] text-zinc-600 dark:text-zinc-400">
-                    Permite disparar o fim do Pomo no segundo exato com o app fechado.
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <p className="text-xs font-medium">Lembretes no horário exato</p>
+                    <span className="inline-flex items-center rounded-full border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-950 px-2 py-0.5 text-[10px] font-medium text-zinc-700 dark:text-zinc-300">
+                      {exactAlarmGranted ? 'Ativado' : 'Desativado'}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-zinc-600 dark:text-zinc-400 mt-0.5">
+                    {exactAlarmGranted
+                      ? 'Os lembretes e o fim do Pomo disparam no horário exato, mesmo com o app fechado.'
+                      : 'Sem essa permissão, o Android pode atrasar os lembretes e o fim do Pomo.'}
                   </p>
                 </div>
                 <button
@@ -487,9 +494,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
                     const ok = await openNativeExactAlarmSetting();
                     setExactAlarmGranted(ok);
                   }}
-                  className="min-h-[36px] px-3 rounded-xl border border-zinc-300 dark:border-zinc-700 text-xs font-medium shrink-0 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                  className="min-h-[44px] px-3 rounded-xl border border-zinc-300 dark:border-zinc-700 text-xs font-medium shrink-0 hover:bg-zinc-100 dark:hover:bg-zinc-800"
                 >
-                  Permitir
+                  {exactAlarmGranted ? 'Gerenciar' : 'Permitir'}
                 </button>
               </div>
             )}
