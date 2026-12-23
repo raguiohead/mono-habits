@@ -28,7 +28,12 @@ import { Toast } from '@/components/Toast';
 import { UpdateNotice } from '@/components/UpdateNotice';
 import { ListConflictModal } from '@/components/ListConflictModal';
 import { SkeletonLoader } from '@/components/SkeletonLoader';
-import { consumeUrlQuickCapture, listenNativeQuickCapture } from '@/lib/quickCaptureShortcut';
+import {
+  consumeUrlQuickCapture,
+  listenNativeQuickCapture,
+  shouldTriggerQuickCaptureKey
+} from '@/lib/quickCaptureShortcut';
+import { modalStack } from '@/lib/modalStack';
 import { mountAndroidBackButton } from '@/lib/androidBackButton';
 import { type Habit } from '@/types/habit';
 
@@ -89,6 +94,24 @@ const MainContent: React.FC = () => {
     setDetailHabitId(null);
     setCreateSheetMode('choose');
   };
+
+  // Atalho de teclado `N` para abrir a captura rápida no desktop
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (
+        shouldTriggerQuickCaptureKey(e, {
+          modalOpen: modalStack.size() > 0 || Boolean(createSheetMode) || isHabitModalOpen || isSettingsOpen || Boolean(detailHabitId) || Boolean(habitToDelete),
+          blocked: showWelcome
+        })
+      ) {
+        e.preventDefault();
+        setDetailHabitId(null);
+        setCreateSheetMode('choose');
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [createSheetMode, isHabitModalOpen, isSettingsOpen, detailHabitId, habitToDelete, showWelcome]);
 
   const handleOpenHabitDetail = (habitId: string) => {
     setDetailHabitId(habitId);
