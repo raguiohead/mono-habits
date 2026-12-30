@@ -23,7 +23,13 @@ O **MONO // HABITS** foi desenhado com um princípio radical: **eliminar o ruíd
 
 ---
 
-## 🆕 Novidades da versão 2.0.0
+## 🆕 Novidades da versão 2.0.1
+
+- **Google Agenda:** ligar ou desligar uma agenda não faz mais os compromissos do dia sumirem. A tela se atualiza sozinha.
+- **Grafo mais legível:** os números dos dias no calendário têm bom contraste em todos os tons, no claro e no escuro.
+- **Atualização no Android:** explicação mais clara sobre como instalar e sobre os avisos do navegador e do Play Protect.
+
+## Versão 2.0.0
 
 - **Metas:** crie metas de longo prazo com prazo e progresso, ligadas ou não a um hábito. Elas sincronizam com a sua conta.
 - **Lembretes no horário certo (Android):** com a permissão de alarmes do sistema, os lembretes tocam no minuto marcado.
