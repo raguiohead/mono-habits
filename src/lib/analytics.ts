@@ -318,6 +318,15 @@ export function getHeatmapCellClass(ratio: number, darkMode: boolean): string {
   return darkMode ? 'bg-white border-white' : 'bg-zinc-950 border-zinc-950';
 }
 
+/** Cor do número do dia sobre a célula da grade */
+export function getHeatmapTextClass(ratio: number, darkMode: boolean): string {
+  // Mesmas faixas de getHeatmapCellClass; cada par fundo/texto atende AA (4,5:1)
+  if (ratio === 0) return darkMode ? 'text-zinc-400' : 'text-zinc-600';
+  if (ratio <= 0.35) return darkMode ? 'text-zinc-100' : 'text-zinc-600';
+  if (ratio <= 0.7) return darkMode ? 'text-zinc-900' : 'text-zinc-50';
+  return darkMode ? 'text-zinc-900' : 'text-zinc-100';
+}
+
 export interface GraphBucket {
   key: string;
   startKey: string;

@@ -14,6 +14,7 @@ import {
   getBestCurrentStreak,
   getWeeklyStreakSummary,
   getHeatmapCellClass,
+  getHeatmapTextClass,
   aggregateBuckets,
   getBucketSize,
   countPerfectDays,
@@ -232,17 +233,15 @@ export const ConsistencyView: React.FC = () => {
         {isCalendar && (
           day.date.getDate() === 1 ? (
             <span
-              className={`flex flex-col items-center justify-center leading-none ${
-                day.ratio >= 0.7 ? (darkMode ? 'text-zinc-900' : 'text-zinc-100') : 'text-zinc-900 dark:text-zinc-100'
-              }`}
+              className={`flex flex-col items-center justify-center leading-none ${getHeatmapTextClass(day.ratio, darkMode)}`}
             >
               <span className="text-[10px] font-semibold">{day.date.getDate()}</span>
-              <span className="text-[8px] uppercase tracking-tight opacity-75">
+              <span className="text-[8px] uppercase tracking-tight">
                 {MONTHS_SHORT[day.date.getMonth()]}
               </span>
             </span>
           ) : (
-            <span className={day.ratio >= 0.7 ? (darkMode ? 'text-zinc-900' : 'text-zinc-100') : 'text-zinc-600 dark:text-zinc-400'}>
+            <span className={getHeatmapTextClass(day.ratio, darkMode)}>
               {day.date.getDate()}
             </span>
           )
