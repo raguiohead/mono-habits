@@ -47,6 +47,7 @@ interface CalendarContextType {
   enabled: boolean;
   calendarIds: string[];
   calendars: GoogleCalendarSummary[];
+  cacheRevision: number;
   lastSyncAt?: number;
   isLoadingCalendars: boolean;
   isLoadingEvents: boolean;
@@ -105,6 +106,7 @@ export const CalendarProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [eventsCache, setEventsCache] = useState<Record<string, DateCacheEntry>>(
     () => initialRef.current?.initialCache ?? {}
   );
+  const [cacheRevision, setCacheRevision] = useState(0);
   const [isLoadingCalendars, setIsLoadingCalendars] = useState(false);
   const [isLoadingEvents, setIsLoadingEvents] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -120,7 +122,8 @@ export const CalendarProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   });
   stateRef.current = { enabled, calendarIds, calendars, updatedAt, lastSyncAt, eventsCache };
 
-  const inFlightDatesRef = useRef<Set<string>>(new Set());
+  const selectionVersionRef = useRef(0);
+  const inFlightDatesRef = useRef<Map<string, number>>(new Map());
 
   const persistLocal = useCallback(
     (next: {
@@ -135,18 +138,20 @@ export const CalendarProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         clearCalendarState();
         return;
       }
+      const nextIdsKey = next.calendarIds.join('|');
       const existingTodayCache =
-        next.todayCache ??
-        (() => {
-          const todayKey = toDateKey(new Date());
-          const entry = stateRef.current.eventsCache[todayKey];
-          if (!entry) return undefined;
-          return {
-            dateKey: todayKey,
-            events: entry.events,
-            fetchedAt: entry.fetchedAt
-          };
-        })();
+        'todayCache' in next
+          ? next.todayCache
+          : (() => {
+              const todayKey = toDateKey(new Date());
+              const entry = stateRef.current.eventsCache[todayKey];
+              if (!entry || entry.calendarIdsKey !== nextIdsKey) return undefined;
+              return {
+                dateKey: todayKey,
+                events: entry.events,
+                fetchedAt: entry.fetchedAt
+              };
+            })();
 
       saveCalendarState({
         enabled: true,
@@ -181,11 +186,26 @@ export const CalendarProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     async (dateKey: string, opts?: { interactive?: boolean; force?: boolean }): Promise<boolean> => {
       const current = stateRef.current;
       if (!current.enabled) return false;
+      const requestVersion = selectionVersionRef.current;
+      const isStale = () =>
+        selectionVersionRef.current !== requestVersion || !stateRef.current.enabled;
+
       if (current.calendarIds.length === 0) {
-        setEventsCache((prev) => ({
-          ...prev,
-          [dateKey]: { events: [], fetchedAt: Date.now(), calendarIdsKey: '' }
-        }));
+        inFlightDatesRef.current.delete(dateKey);
+        setIsLoadingEvents(inFlightDatesRef.current.size > 0);
+        setError(null);
+        const existingEmpty = current.eventsCache[dateKey];
+        if (!existingEmpty || existingEmpty.calendarIdsKey !== '' || existingEmpty.events.length > 0) {
+          const nextEntry: DateCacheEntry = { events: [], fetchedAt: Date.now(), calendarIdsKey: '' };
+          stateRef.current = {
+            ...stateRef.current,
+            eventsCache: { ...stateRef.current.eventsCache, [dateKey]: nextEntry }
+          };
+          setEventsCache((prev) => ({
+            ...prev,
+            [dateKey]: nextEntry
+          }));
+        }
         return true;
       }
 
@@ -206,21 +226,27 @@ export const CalendarProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         return false;
       }
 
-      if (inFlightDatesRef.current.has(dateKey)) {
+      if (inFlightDatesRef.current.get(dateKey) === requestVersion) {
         return false;
       }
 
-      inFlightDatesRef.current.add(dateKey);
+      inFlightDatesRef.current.set(dateKey, requestVersion);
       setIsLoadingEvents(true);
       setError(null);
 
       try {
         const token = await getCalendarToken({ interactive });
+        if (isStale()) {
+          return false;
+        }
         const { timeMin, timeMax } = getDayTimeBounds(dateKey);
 
         const results = await Promise.allSettled(
           current.calendarIds.map((calId) => listEvents(token, calId, timeMin, timeMax))
         );
+        if (isStale()) {
+          return false;
+        }
 
         const merged: GoogleCalendarEvent[] = [];
         let firstError: unknown = null;
@@ -240,15 +266,21 @@ export const CalendarProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         }
 
         const fetchedAt = Date.now();
+        const nextEntry: DateCacheEntry = {
+          events: merged,
+          fetchedAt,
+          calendarIdsKey: idsKey
+        };
+        stateRef.current = {
+          ...stateRef.current,
+          lastSyncAt: fetchedAt,
+          eventsCache: { ...stateRef.current.eventsCache, [dateKey]: nextEntry }
+        };
         setNeedsAuth(false);
         setLastSyncAt(fetchedAt);
         setEventsCache((prev) => ({
           ...prev,
-          [dateKey]: {
-            events: merged,
-            fetchedAt,
-            calendarIdsKey: idsKey
-          }
+          [dateKey]: nextEntry
         }));
 
         // Cache em localStorage APENAS para o dia de hoje (para abrir offline)
@@ -269,6 +301,9 @@ export const CalendarProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
         return true;
       } catch (err: unknown) {
+        if (isStale()) {
+          return false;
+        }
         if (isNativeSignInCanceled(err)) {
           return false;
         }
@@ -285,7 +320,9 @@ export const CalendarProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         }
         return false;
       } finally {
-        inFlightDatesRef.current.delete(dateKey);
+        if (inFlightDatesRef.current.get(dateKey) === requestVersion) {
+          inFlightDatesRef.current.delete(dateKey);
+        }
         setIsLoadingEvents(inFlightDatesRef.current.size > 0);
       }
     },
@@ -305,25 +342,30 @@ export const CalendarProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         validExisting.length > 0 ? validExisting : selectDefaultCalendarIds(fetchedCalendars);
       const now = Date.now();
 
+      selectionVersionRef.current += 1;
       stateRef.current = {
         ...stateRef.current,
         enabled: true,
         calendarIds: nextIds,
         calendars: fetchedCalendars,
-        updatedAt: now
+        updatedAt: now,
+        eventsCache: {}
       };
 
       setEnabled(true);
       setCalendars(fetchedCalendars);
       setCalendarIds(nextIds);
       setUpdatedAt(now);
+      setEventsCache({});
+      setCacheRevision((v) => v + 1);
       setNeedsAuth(false);
 
       persistLocal({
         enabled: true,
         calendarIds: nextIds,
         calendars: fetchedCalendars,
-        updatedAt: now
+        updatedAt: now,
+        todayCache: undefined
       });
       await saveRemotePref(nextIds, now);
 
@@ -364,11 +406,13 @@ export const CalendarProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             : selectDefaultCalendarIds(fetchedCalendars);
         const now = Date.now();
 
+        selectionVersionRef.current += 1;
         stateRef.current = {
           ...stateRef.current,
           calendars: fetchedCalendars,
           calendarIds: nextIds,
-          updatedAt: now
+          updatedAt: now,
+          eventsCache: {}
         };
 
         setCalendars(fetchedCalendars);
@@ -376,13 +420,15 @@ export const CalendarProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         setUpdatedAt(now);
         setNeedsAuth(false);
         setEventsCache({});
+        setCacheRevision((v) => v + 1);
 
         persistLocal({
           enabled: true,
           calendarIds: nextIds,
           calendars: fetchedCalendars,
           updatedAt: now,
-          lastSyncAt: stateRef.current.lastSyncAt
+          lastSyncAt: stateRef.current.lastSyncAt,
+          todayCache: undefined
         });
         await saveRemotePref(nextIds, now);
 
@@ -424,6 +470,7 @@ export const CalendarProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
 
       const now = Date.now();
+      selectionVersionRef.current += 1;
       stateRef.current = {
         ...stateRef.current,
         calendarIds: nextIds,
@@ -433,6 +480,10 @@ export const CalendarProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       setCalendarIds(nextIds);
       setUpdatedAt(now);
       setEventsCache({});
+      setCacheRevision((v) => v + 1);
+      if (nextIds.length === 0) {
+        setError(null);
+      }
 
       persistLocal({
         enabled: true,
@@ -451,6 +502,8 @@ export const CalendarProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     clearCalendarToken();
     clearCalendarState();
 
+    selectionVersionRef.current += 1;
+    inFlightDatesRef.current.clear();
     stateRef.current = {
       enabled: false,
       calendarIds: [],
@@ -466,6 +519,7 @@ export const CalendarProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setUpdatedAt(0);
     setLastSyncAt(undefined);
     setEventsCache({});
+    setIsLoadingEvents(false);
     setError(null);
     setNeedsAuth(false);
 
@@ -506,22 +560,29 @@ export const CalendarProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               remoteIds.join('|') !== stateRef.current.calendarIds.join('|');
 
             if (changed) {
+              selectionVersionRef.current += 1;
               stateRef.current = {
                 ...stateRef.current,
                 enabled: true,
                 calendarIds: remoteIds,
-                updatedAt: remoteUpdatedAt
+                updatedAt: remoteUpdatedAt,
+                eventsCache: {}
               };
               setEnabled(true);
               setCalendarIds(remoteIds);
               setUpdatedAt(remoteUpdatedAt);
               setEventsCache({});
+              setCacheRevision((v) => v + 1);
+              if (remoteIds.length === 0) {
+                setError(null);
+              }
               persistLocal({
                 enabled: true,
                 calendarIds: remoteIds,
                 calendars: stateRef.current.calendars,
                 updatedAt: remoteUpdatedAt,
-                lastSyncAt: stateRef.current.lastSyncAt
+                lastSyncAt: stateRef.current.lastSyncAt,
+                todayCache: undefined
               });
             }
           }
@@ -536,6 +597,16 @@ export const CalendarProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           }
         } else if (stateRef.current.enabled) {
           // Desconectado em outro aparelho
+          selectionVersionRef.current += 1;
+          inFlightDatesRef.current.clear();
+          stateRef.current = {
+            enabled: false,
+            calendarIds: [],
+            calendars: [],
+            updatedAt: 0,
+            lastSyncAt: undefined,
+            eventsCache: {}
+          };
           clearCalendarToken();
           clearCalendarState();
           setEnabled(false);
@@ -544,6 +615,7 @@ export const CalendarProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           setUpdatedAt(0);
           setLastSyncAt(undefined);
           setEventsCache({});
+          setIsLoadingEvents(false);
           setError(null);
           setNeedsAuth(false);
         }
@@ -556,12 +628,16 @@ export const CalendarProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     return () => unsub();
   }, [user, persistLocal]);
 
+  const calendarIdsKey = calendarIds.join('|');
+
   const getEventsForDate = useCallback(
     (dateKey: string): GoogleCalendarEvent[] => {
       if (!enabled) return [];
-      return eventsCache[dateKey]?.events ?? [];
+      const entry = eventsCache[dateKey];
+      if (!entry || entry.calendarIdsKey !== calendarIdsKey) return [];
+      return entry.events;
     },
-    [enabled, eventsCache]
+    [enabled, eventsCache, calendarIdsKey]
   );
 
   return (
@@ -570,6 +646,7 @@ export const CalendarProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         enabled,
         calendarIds,
         calendars,
+        cacheRevision,
         lastSyncAt,
         isLoadingCalendars,
         isLoadingEvents,
