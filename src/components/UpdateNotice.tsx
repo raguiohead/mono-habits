@@ -92,7 +92,14 @@ export const UpdateNotice: React.FC = () => {
 
         <p className="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed">
           O download do APK será aberto no navegador do sistema. Após concluir, abra o arquivo baixado e toque em{' '}
+          <strong className="text-zinc-950 dark:text-zinc-50">Atualizar</strong> ou{' '}
           <strong className="text-zinc-950 dark:text-zinc-50">Instalar</strong>. Seus hábitos e dados permanecem salvos.
+        </p>
+
+        <p className="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed">
+          Como o app é instalado fora da Play Store, é normal o navegador avisar que o arquivo pode ser nocivo e o Play
+          Protect sugerir uma análise. Baixe somente por este botão e, se o Play Protect perguntar, escolha{' '}
+          <strong className="text-zinc-950 dark:text-zinc-50">Verificar app</strong>.
         </p>
 
         <div className="flex items-center justify-end gap-2 pt-1">
