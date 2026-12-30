@@ -494,12 +494,15 @@ export const ConsistencyView: React.FC = () => {
             </div>
           ))}
         </div>
-        <div className="flex gap-1 -mt-2 text-[10px] font-mono text-zinc-600 dark:text-zinc-400">
-          {buckets.map((b, i) => (
-            <span key={b.key} className="flex-1 min-w-0 text-center truncate overflow-visible">
-              {bucketLabel(b, i, buckets.length, range)}
-            </span>
-          ))}
+        <div className="flex gap-1 -mt-2 h-4 text-[10px] leading-4 font-mono text-zinc-600 dark:text-zinc-400">
+          {buckets.map((b, i) => {
+            const label = bucketLabel(b, i, buckets.length, range);
+            return (
+              <div key={b.key} className="flex-1 min-w-0 flex justify-center">
+                {label && <span className="whitespace-nowrap">{label}</span>}
+              </div>
+            );
+          })}
         </div>
       </div>
 
