@@ -220,7 +220,7 @@ export const FAQ: FaqItem[] = [
     category: 'conta',
     question: 'Como atualizo o app no Android?',
     answer:
-      'Quando sair uma nova versão, o app mostra um aviso ao abrir (ou toque em "Verificar atualizações" em Configurações > Ajuda e sobre). Toque em "Baixar" para baixar o arquivo APK pelo navegador, abra o arquivo concluído e toque em "Instalar" (na primeira vez, permita instalar apps de fontes desconhecidas para o navegador). Seus hábitos e dados ficam preservados no aparelho e na conta.'
+      'Quando sair uma nova versão, o app mostra um aviso ao abrir (ou toque em "Verificar atualizações" em Configurações > Ajuda e sobre). Toque em "Baixar" para baixar o arquivo APK pelo navegador, abra o arquivo concluído e toque em "Atualizar" ou "Instalar" (na primeira vez, permita instalar apps de fontes desconhecidas para o navegador). Como o app é instalado fora da Play Store, é normal o navegador avisar que o arquivo pode ser nocivo e o Play Protect sugerir uma análise: baixe somente pelo aviso do app e, se o Play Protect perguntar, escolha "Verificar app". Seus hábitos e dados ficam preservados no aparelho e na conta.'
   },
   {
     id: 'android-app-nao-instalado',
