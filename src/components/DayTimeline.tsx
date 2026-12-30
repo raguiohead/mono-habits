@@ -56,6 +56,8 @@ export const DayTimeline: React.FC<DayTimelineProps> = ({
   const { tasks, toggleTaskDone } = useTasks();
   const {
     enabled: calendarEnabled,
+    calendarIds,
+    cacheRevision,
     isLoadingEvents,
     error: calendarError,
     needsAuth,
@@ -64,11 +66,13 @@ export const DayTimeline: React.FC<DayTimelineProps> = ({
   } = useCalendar();
   const { active: discreet } = useDiscreet();
 
-  // Busca eventos do Google Agenda quando a integração está ativa e o dia selecionado muda
+  const calendarIdsKey = calendarIds.join('|');
+
+  // Busca eventos do Google Agenda quando a integração está ativa, o dia selecionado muda ou a seleção/cache é invalidado
   useEffect(() => {
     if (!calendarEnabled) return;
     void fetchEventsForDate(selectedDateKey, { interactive: false });
-  }, [calendarEnabled, selectedDateKey, fetchEventsForDate]);
+  }, [calendarEnabled, selectedDateKey, calendarIdsKey, cacheRevision, fetchEventsForDate]);
 
   const events = useMemo(
     () => getEventsForDate(selectedDateKey),
