@@ -23,7 +23,12 @@ O **MONO // HABITS** foi desenhado com um princípio radical: **eliminar o ruíd
 
 ---
 
-## 🆕 Novidades da versão 2.0.1
+## 🆕 Novidades da versão 2.0.2
+
+- **Gráfico Evolução:** os números embaixo das barras aparecem inteiros no celular, em todos os períodos.
+- **Android:** atualização dos componentes que fazem o app rodar no aparelho.
+
+## Versão 2.0.1
 
 - **Google Agenda:** ligar ou desligar uma agenda não faz mais os compromissos do dia sumirem. A tela se atualiza sozinha.
 - **Grafo mais legível:** os números dos dias no calendário têm bom contraste em todos os tons, no claro e no escuro.
